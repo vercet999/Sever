@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Sever</string>
+    <string name="accessibility_service_description">Sever needs permission to monitor app usage and block apps when their daily time limit has been reached.</string>
+    <string name="security_protocol_title">SECURITY PROTOCOL</string>
+    <string name="control_activation_required_title">CONTROL ACTIVATION REQUIRED</string>
+    <string name="core_explanation">Sever monitors app launches in real-time using elevated system access. This protocol requires mandatory accessibility permissions, similar to enterprise-grade device protection tools, to maintain operational integrity.</string>
+    <string name="what_sever_can_do_title">THIS ALLOWS SEVER TO</string>
+    <string name="can_do_point_1">Detect restricted apps instantly</string>
+    <string name="can_do_point_1_desc">Real-time monitoring protocol active</string>
+    <string name="can_do_point_2">Block access at limit</string>
+    <string name="can_do_point_2_desc">Enforced operational constraints</string>
+    <string name="can_do_point_3">Prevent bypass exploits</string>
+    <string name="can_do_point_3_desc">System integrity protection</string>
+    <string name="privacy_integrity_title">PRIVACY INTEGRITY</string>
+    <string name="local_only">LOCAL ONLY</string>
+    <string name="trust_anchor">TRUST ANCHOR</string>
+    <string name="privacy_notice_title">Sever operates entirely on your device</string>
+    <string name="privacy_notice_body">Your processing happens locally. No cloud sync, no external interference.</string>
+    <string name="no_screen_content">No screen content recorded</string>
+    <string name="no_keystrokes">No keystrokes captured</string>
+    <string name="no_personal_data">No personal data transmitted</string>
+    <string name="instructional_bridge">Next, you’ll be taken to your device’s Accessibility settings.\nEnable Sever to activate enforcement.</string>
+    <string name="enable_security_protocol_button">ENABLE SECURITY PROTOCOL</string>
+    <string name="not_now_button">Not now</string>
+    <string name="proceed_button">Next</string>
+</resources>
