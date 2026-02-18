@@ -45,6 +45,7 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val showPasscodeDialog by viewModel.showPasscodeDialog.collectAsState()
+    val isVerification by viewModel.passcodeVerificationMode.collectAsState()
     var showTimePicker by remember { mutableStateOf(false) }
     val timePickerState = rememberTimePickerState(
         initialHour = uiState.resetHour,
@@ -57,10 +58,7 @@ fun SettingsScreen(
     // Handle Biometric Enrollment Intent
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        // We don't necessarily need to check the result here, 
-        // as the ViewModel logic will proceed to passcode setup anyway.
-    }
+    ) { }
 
     LaunchedEffect(Unit) {
         viewModel.launchBiometricEnrollment.collect { intent ->
@@ -91,7 +89,6 @@ fun SettingsScreen(
                     
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
-                        // Keep prompt open
                     }
                 })
                 
@@ -103,7 +100,6 @@ fun SettingsScreen(
                     
                 prompt.authenticate(promptInfo)
             } else {
-                // Fallback if not fragment activity (shouldn't happen in our setup)
                 viewModel.onBiometricVerificationSucceeded()
             }
         }
@@ -123,7 +119,9 @@ fun SettingsScreen(
     if (showPasscodeDialog) {
         PasscodeDialog(
             onDismissRequest = viewModel::dismissPasscodeDialog,
-            onPasscodeConfirmed = viewModel::onPasscodeConfirmed
+            onPasscodeConfirmed = viewModel::onPasscodeConfirmed,
+            isVerification = isVerification,
+            validation = if (isVerification) viewModel::verifyPasscode else null
         )
     }
 

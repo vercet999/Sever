@@ -227,13 +227,37 @@ fun LockScreen(
     }
 }
 
-@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Default Lock Screen", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun LockScreenPreview() {
     SeverTheme {
         LockScreen(
             onUnlockSuccess = {},
             passcode = "123456"
+        )
+    }
+}
+
+@Preview(name = "Reset In Progress", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun LockScreenResetInProgressPreview() {
+    SeverTheme {
+        LockScreen(
+            onUnlockSuccess = {},
+            passcode = "123456",
+            resetStartTime = System.currentTimeMillis() - 4 * 60 * 60 * 1000 // 4 hours ago
+        )
+    }
+}
+
+@Preview(name = "Reset Complete", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun LockScreenResetCompletePreview() {
+    SeverTheme {
+        LockScreen(
+            onUnlockSuccess = {},
+            passcode = "123456",
+            resetStartTime = System.currentTimeMillis() - 13 * 60 * 60 * 1000 // 13 hours ago
         )
     }
 }
