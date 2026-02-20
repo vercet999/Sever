@@ -29,6 +29,8 @@ class MonitorViewModel @Inject constructor(
         updateDaysRemaining()
         viewModelScope.launch {
             repository.getAllApps().collect { apps ->
+                val totalUsage = apps.sumOf { it.usageToday }
+                val totalLimit = apps.sumOf { it.dailyLimit }
                 _state.value = _state.value.copy(
                     monitoredApps = apps.map {
                         MonitoredApp(
@@ -39,7 +41,9 @@ class MonitorViewModel @Inject constructor(
                             progress = (it.usageToday.toFloat() / it.dailyLimit.toFloat()).coerceIn(0f, 1f),
                             state = if (it.usageToday >= it.dailyLimit) AppState.SEVERED else AppState.ACTIVE
                         )
-                    }
+                    },
+                    totalUsage = totalUsage,
+                    totalLimit = totalLimit
                 )
             }
         }
@@ -95,7 +99,9 @@ class MonitorViewModel @Inject constructor(
 data class MonitorScreenState(
     val daysRemaining: Int = 365,
     val totalAllocation: String = "15:00",
-    val monitoredApps: List<MonitoredApp> = emptyList()
+    val monitoredApps: List<MonitoredApp> = emptyList(),
+    val totalUsage: Long = 0,
+    val totalLimit: Long = 0
 )
 
 data class MonitoredApp(

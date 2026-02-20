@@ -210,20 +210,18 @@ fun YearProgress(daysRemaining: Int) {
         Spacer(modifier = Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "D-",
-                fontSize = 60.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = JetbrainsMono,
-                color = SeverAccent
-            )
-            Text(
                 text = daysRemaining.toString(),
-                fontSize = 60.sp,
+                fontSize = 50.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetbrainsMono,
                 color = Color.White
             )
         }
+        Text(
+            text = "DAYS REMAINING",
+            fontSize = 14.sp,
+            color = Color.DarkGray
+        )
     }
 }
 

@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.material)
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.glance:glance-appwidget:1.1.0-rc01")
+    implementation(libs.androidx.glance.material)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("com.google.accompanist:accompanist-systemuicontroller:0.34.0")
     implementation(libs.hilt.android)

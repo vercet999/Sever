@@ -17,7 +17,11 @@ import androidx.navigation.compose.rememberNavController
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.service.UsageTrackingService
-import com.thevercet.sever.ui.screens.* 
+import com.thevercet.sever.ui.screens.LockScreen
+import com.thevercet.sever.ui.screens.MonitorScreen
+import com.thevercet.sever.ui.screens.SeverOnboardingScreen
+import com.thevercet.sever.ui.screens.SettingsScreen
+import com.thevercet.sever.ui.screens.WidgetScreen
 import com.thevercet.sever.ui.theme.SeverTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
