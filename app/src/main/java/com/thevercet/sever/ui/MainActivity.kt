@@ -17,10 +17,7 @@ import androidx.navigation.compose.rememberNavController
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.service.UsageTrackingService
-import com.thevercet.sever.ui.screens.LockScreen
-import com.thevercet.sever.ui.screens.MonitorScreen
-import com.thevercet.sever.ui.screens.SeverOnboardingScreen
-import com.thevercet.sever.ui.screens.SettingsScreen
+import com.thevercet.sever.ui.screens.* 
 import com.thevercet.sever.ui.theme.SeverTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -88,7 +85,7 @@ class MainActivity : FragmentActivity() {
                 } else {
                     val navController = rememberNavController()
                     var isAccessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled()) }
-                    
+
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_RESUME) {
@@ -107,11 +104,17 @@ class MainActivity : FragmentActivity() {
                         }
                         composable("monitor") {
                             MonitorScreen(
-                                onNavigateToSettings = { navController.navigate("settings") }
+                                onNavigateToSettings = { navController.navigate("settings") },
+                                onNavigateToWidgets = { navController.navigate("widgets") }
                             )
                         }
                         composable("settings") {
                             SettingsScreen(
+                                onNavigateBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable("widgets") {
+                            WidgetScreen(
                                 onNavigateBack = { navController.popBackStack() }
                             )
                         }

@@ -40,7 +40,7 @@ fun LockScreen(
     
     var remainingTimeMs by remember { mutableStateOf(0L) }
     val isResetActive = resetStartTime > 0
-    val resetDurationMs = 12 * 60 * 60 * 1000L // 12 hours
+    val resetDurationMs = 1 * 60 * 60 * 1000L // 1 hour
 
     LaunchedEffect(resetStartTime) {
         if (isResetActive) {

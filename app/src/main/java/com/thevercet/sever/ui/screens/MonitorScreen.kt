@@ -46,7 +46,8 @@ import com.thevercet.sever.ui.viewmodel.MonitoredApp
 @Composable
 fun MonitorScreen(
     viewModel: MonitorViewModel = hiltViewModel(),
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToWidgets: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
     var showAppDrawer by remember { mutableStateOf(false) }
@@ -68,7 +69,8 @@ fun MonitorScreen(
             }
             showEmergencyOverrideDialog = false
         },
-        onNavigateToSettings = onNavigateToSettings
+        onNavigateToSettings = onNavigateToSettings,
+        onNavigateToWidgets = onNavigateToWidgets
     )
 }
 
@@ -81,7 +83,8 @@ fun MonitorScreenContent(
     showEmergencyOverrideDialog: Boolean,
     onShowEmergencyOverrideDialogChange: (Boolean) -> Unit,
     onConfirmOverride: (Set<MonitoredApp>) -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToWidgets: () -> Unit
 ) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -89,7 +92,7 @@ fun MonitorScreenContent(
                 .fillMaxSize()
                 .blur(if (showAppDrawer || showEmergencyOverrideDialog) 8.dp else 0.dp),
             topBar = { SeverTopAppBar() },
-            bottomBar = { SeverBottomNavBar(onNavigateToSettings = onNavigateToSettings) },
+            bottomBar = { SeverBottomNavBar(onNavigateToSettings = onNavigateToSettings, onNavigateToWidgets = onNavigateToWidgets) },
             containerColor = SeverBackground
         ) { paddingValues ->
             LazyColumn(
@@ -339,7 +342,7 @@ fun AppStatusItem(app: MonitoredApp) {
 
 
 @Composable
-fun SeverBottomNavBar(onNavigateToSettings: () -> Unit) {
+fun SeverBottomNavBar(onNavigateToSettings: () -> Unit, onNavigateToWidgets: () -> Unit) {
     BottomAppBar(
         containerColor = SeverSurface.copy(alpha = 0.8f),
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -350,7 +353,7 @@ fun SeverBottomNavBar(onNavigateToSettings: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { /*TODO*/ }) {
+            IconButton(onClick = onNavigateToWidgets) {
                 Icon(
                     Icons.Filled.Widgets,
                     contentDescription = "Widgets",
@@ -571,7 +574,8 @@ fun PreviewMonitorScreenEmpty() {
             showEmergencyOverrideDialog = false,
             onShowEmergencyOverrideDialogChange = {},
             onConfirmOverride = {},
-            onNavigateToSettings = {}
+            onNavigateToSettings = {},
+            onNavigateToWidgets = {}
         )
     }
 }
@@ -609,7 +613,8 @@ fun PreviewMonitorScreenWithApps() {
             showEmergencyOverrideDialog = false,
             onShowEmergencyOverrideDialogChange = {},
             onConfirmOverride = {},
-            onNavigateToSettings = {}
+            onNavigateToSettings = {},
+            onNavigateToWidgets = {}
         )
     }
 }

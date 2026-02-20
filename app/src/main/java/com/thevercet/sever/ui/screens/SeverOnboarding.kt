@@ -140,16 +140,6 @@ fun SeverOnboardingScreen(viewModel: OnboardingViewModel = viewModel()) {
                         contentDescription = "Enable Protocol"
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                TextButton(onClick = {
-                    activity?.finish()
-                }) {
-                    Text(
-                        text = "NOT NOW",
-                        color = Color.Gray,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -345,7 +335,7 @@ private fun Screen4InstructionalBridge() {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Spacer(modifier = Modifier.height(180.dp))
+        Spacer(modifier = Modifier.height(50.dp))
         Text(
             text = "SYSTEM BRIDGE",
             style = MaterialTheme.typography.headlineSmall.copy(
