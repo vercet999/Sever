@@ -12,5 +12,5 @@ data class MonitoredApp(
     val dailyLimit: Long = FIFTEEN_MINUTES_IN_MILLIS,
     var usageToday: Long = 0L,
     var lastResetDate: Long = System.currentTimeMillis(),
-    var lastOverrideDate: Long = 0L // Tracks the last time an override was granted
+    var overrideUsed: Boolean = false
 )

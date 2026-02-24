@@ -25,7 +25,8 @@ class ResetUsageWorker @AssistedInject constructor(
                 repository.updateApp(app.copy(
                     usageToday = 0,
                     dailyLimit = FIFTEEN_MINUTES_IN_MILLIS, // Reset limit back to default 15 minutes
-                    lastResetDate = now
+                    lastResetDate = now,
+                    overrideUsed = false
                 ))
             }
             Result.success()

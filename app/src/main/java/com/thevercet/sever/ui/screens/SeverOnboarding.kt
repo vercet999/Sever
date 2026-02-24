@@ -134,11 +134,6 @@ fun SeverOnboardingScreen(viewModel: OnboardingViewModel = viewModel()) {
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        Icons.Default.FlashOn,
-                        contentDescription = "Enable Protocol"
-                    )
                 }
             }
 

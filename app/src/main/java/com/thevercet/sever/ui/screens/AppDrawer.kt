@@ -1,6 +1,5 @@
 package com.thevercet.sever.ui.screens
 
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,29 +18,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.thevercet.sever.domain.model.AppInfo
-import com.thevercet.sever.ui.theme.SeverAccent
-import com.thevercet.sever.ui.theme.SeverBackground
-import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.components.shimmerBackground
+import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.AppDrawerViewModel
 
-// This is the stateful version of the AppDrawer that is connected to the ViewModel.
-// It's responsible for collecting the state from the ViewModel and passing it down to the stateless AppDrawerContent.
 @Composable
 fun AppDrawer(
     onDismiss: () -> Unit,
     onConfirm: (Set<AppInfo>) -> Unit,
-    viewModel: AppDrawerViewModel = viewModel()
+    monitoredApps: List<String>,
+    viewModel: AppDrawerViewModel = hiltViewModel()
 ) {
+    LaunchedEffect(monitoredApps) {
+        viewModel.setMonitoredApps(monitoredApps)
+    }
+
     val searchQuery by viewModel.searchQuery.collectAsState()
     val apps by viewModel.filteredApps.collectAsState()
     val selectedApps by viewModel.selectedApps.collectAsState()
+    val isLoading = apps.isEmpty() && searchQuery.isEmpty()
 
-    // We delegate the UI rendering to the stateless AppDrawerContent,
-    // which makes it easy to preview and test.
     AppDrawerContent(
         onDismiss = onDismiss,
         onConfirm = { onConfirm(selectedApps) },
@@ -49,12 +49,11 @@ fun AppDrawer(
         apps = apps,
         selectedApps = selectedApps,
         onSearchQueryChanged = { viewModel.onSearchQueryChanged(it) },
-        onAppToggled = { viewModel.onAppToggled(it) }
+        onAppToggled = { viewModel.onAppToggled(it) },
+        isLoading = isLoading
     )
 }
 
-// This is the stateless version of the AppDrawer. It's not aware of the ViewModel
-// and receives all its data as parameters. This makes it easy to preview and reuse.
 @Composable
 fun AppDrawerContent(
     onDismiss: () -> Unit,
@@ -63,7 +62,8 @@ fun AppDrawerContent(
     apps: List<AppInfo>,
     selectedApps: Set<AppInfo>,
     onSearchQueryChanged: (String) -> Unit,
-    onAppToggled: (AppInfo) -> Unit
+    onAppToggled: (AppInfo) -> Unit,
+    isLoading: Boolean
 ) {
     Box(
         modifier = Modifier
@@ -117,16 +117,30 @@ fun AppDrawerContent(
                 // App List
                 Text("AVAILABLE FOR PROTOCOL", fontSize = 12.sp, color = Color.Gray)
                 Spacer(modifier = Modifier.height(16.dp))
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(apps) { app ->
-                        AppDrawerListItem(
-                            app = app,
-                            isSelected = selectedApps.contains(app),
-                            onAppToggled = { onAppToggled(app) }
-                        )
+                if (isLoading) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(10) { // Shimmer items
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp)
+                                    .shimmerBackground(RoundedCornerShape(8.dp))
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(apps) { app ->
+                            AppDrawerListItem(
+                                app = app,
+                                isSelected = selectedApps.contains(app),
+                                onAppToggled = { onAppToggled(app) }
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
@@ -150,7 +164,6 @@ fun AppDrawerContent(
         }
     }
 }
-
 
 @Composable
 fun AppDrawerListItem(
@@ -200,9 +213,6 @@ fun AppDrawerListItem(
 @Preview(showBackground = true, backgroundColor = 0xFF121212)
 @Composable
 fun AppDrawerPreview() {
-    // In a preview, we can't get a real ViewModel.
-    // Instead, we call the stateless AppDrawerContent and provide it with fake data.
-    // This allows us to preview the UI without needing a real ViewModel instance.
     val apps = listOf(
         AppInfo(name = "App 1", icon = null, packageName = "com.example.app1", category = "Games"),
         AppInfo(name = "App 2", icon = null, packageName = "com.example.app2", category = "Productivity"),
@@ -213,7 +223,7 @@ fun AppDrawerPreview() {
     AppDrawerContent(
         onDismiss = {},
         onConfirm = {},
-        searchQuery = "Search...",
+        searchQuery = "",
         apps = apps,
         selectedApps = selectedApps.value,
         onSearchQueryChanged = {},
@@ -223,6 +233,22 @@ fun AppDrawerPreview() {
             } else {
                 selectedApps.value + app
             }
-        }
+        },
+        isLoading = false
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF121212)
+@Composable
+fun AppDrawerLoadingPreview() {
+    AppDrawerContent(
+        onDismiss = {},
+        onConfirm = {},
+        searchQuery = "",
+        apps = emptyList(),
+        selectedApps = emptySet(),
+        onSearchQueryChanged = {},
+        onAppToggled = {},
+        isLoading = true
     )
 }

@@ -30,27 +30,34 @@ class AppDrawerViewModel @Inject constructor(application: Application) : Android
     private val _selectedApps = MutableStateFlow<Set<AppInfo>>(emptySet())
     val selectedApps = _selectedApps.asStateFlow()
 
+    private val _monitoredApps = MutableStateFlow<List<String>>(emptyList())
+
     private val appCategories = mutableMapOf<String, String>()
 
 
-    val filteredApps = searchQuery
-        .combine(_apps) { query, apps ->
-            if (query.isBlank()) {
-                apps
-            } else {
-                apps.filter { it.name.contains(query, ignoreCase = true) }
-            }
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    val filteredApps = combine(_searchQuery, _apps, _monitoredApps) { query, apps, monitored ->
+        val monitoredPackageNames = monitored.toSet()
+        val allApps = apps.filter { it.packageName !in monitoredPackageNames }
+        if (query.isBlank()) {
+            allApps
+        } else {
+            allApps.filter { it.name.contains(query, ignoreCase = true) }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             loadAppCategories()
             loadInstalledApps()
         }
+    }
+
+    fun setMonitoredApps(monitoredApps: List<String>) {
+        _monitoredApps.value = monitoredApps
     }
 
     private fun loadAppCategories() {

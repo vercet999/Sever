@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.thevercet.sever.ui.components.CustomTimePickerDialog
 import com.thevercet.sever.ui.components.PasscodeDialog
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.JudgementMode
@@ -41,17 +42,13 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
+    onNavigateToMonitoredApps: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val showPasscodeDialog by viewModel.showPasscodeDialog.collectAsState()
     val isVerification by viewModel.passcodeVerificationMode.collectAsState()
     var showTimePicker by remember { mutableStateOf(false) }
-    val timePickerState = rememberTimePickerState(
-        initialHour = uiState.resetHour,
-        initialMinute = uiState.resetMinute,
-        is24Hour = false,
-    )
     
     val context = LocalContext.current
 
@@ -106,13 +103,14 @@ fun SettingsScreen(
     }
 
     if (showTimePicker) {
-        TimePickerDialog(
-            state = timePickerState,
+        CustomTimePickerDialog(
             onDismissRequest = { showTimePicker = false },
-            onConfirmRequest = {
-                viewModel.setResetTime(timePickerState.hour, timePickerState.minute)
+            onConfirm = {
+                hour, minute -> viewModel.setResetTime(hour, minute)
                 showTimePicker = false
-            }
+            },
+            initialHour = uiState.resetHour,
+            initialMinute = uiState.resetMinute
         )
     }
 
@@ -150,7 +148,8 @@ fun SettingsScreen(
             uiState = uiState,
             paddingValues = paddingValues,
             onCycleResetClick = { showTimePicker = true },
-            onBiometricLockChange = viewModel::onBiometricLockToggled
+            onBiometricLockChange = viewModel::onBiometricLockToggled,
+            onMonitoredAppsClick = onNavigateToMonitoredApps
         )
     }
 }
@@ -162,7 +161,8 @@ fun SettingsScreenContent(
     uiState: SettingsUiState,
     paddingValues: PaddingValues,
     onCycleResetClick: () -> Unit,
-    onBiometricLockChange: (Boolean) -> Unit
+    onBiometricLockChange: (Boolean) -> Unit,
+    onMonitoredAppsClick: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -192,6 +192,13 @@ fun SettingsScreenContent(
                 title = "CYCLE RESET POINT",
                 value = formattedTime,
                 onClick = onCycleResetClick
+            )
+            HorizontalDivider(color = SeverBackground)
+            SettingsProtocolItem(
+                icon = Icons.Default.Apps,
+                title = "MONITORED APPS",
+                value = "⟩",
+                onClick = onMonitoredAppsClick
             )
         }
 
@@ -391,7 +398,7 @@ private fun SettingsSwitchItem(
             .fillMaxWidth()
             .height(56.dp)
             .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
@@ -439,45 +446,6 @@ fun SettingsSegmentedButtonItem(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TimePickerDialog(
-    state: TimePickerState,
-    onDismissRequest: () -> Unit,
-    onConfirmRequest: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        containerColor = SeverDark,
-        title = { Text("Select Reset Time", color = Color.White) },
-        text = {
-            TimePicker(
-                state = state,
-                colors = TimePickerDefaults.colors(
-                    clockDialColor = SeverSurface,
-                    clockDialSelectedContentColor = Color.Black,
-                    clockDialUnselectedContentColor = Color.White,
-                    selectorColor = SeverAccent,
-                    periodSelectorBorderColor = SeverAccent,
-                    periodSelectorSelectedContainerColor = SeverAccent,
-                    periodSelectorUnselectedContainerColor = SeverSurface,
-                    periodSelectorSelectedContentColor = Color.Black,
-                    periodSelectorUnselectedContentColor = Color.White
-                )
-            )
-        },
-        confirmButton = {
-            Button(onClick = onConfirmRequest, colors = ButtonDefaults.buttonColors(containerColor = SeverAccent)) {
-                Text("OK")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text("Cancel", color = Color.Gray)
-            }
-        }
-    )
-}
 
 // --- Preview ---
 
@@ -493,7 +461,8 @@ fun SettingsScreenPreview() {
             uiState = previewState,
             paddingValues = PaddingValues(0.dp),
             onCycleResetClick = {},
-            onBiometricLockChange = {}
+            onBiometricLockChange = {},
+            onMonitoredAppsClick = {}
         )
     }
 }

@@ -3,6 +3,7 @@ package com.thevercet.sever.data.repository
 import com.thevercet.sever.data.database.MonitoredApp
 import com.thevercet.sever.data.database.MonitoredAppDao
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 class MonitoredAppRepository @Inject constructor(
@@ -30,10 +31,19 @@ class MonitoredAppRepository @Inject constructor(
 
     suspend fun grantOverrideTime(packageName: String, overrideMinutes: Long = 5) {
         val app = getApp(packageName)
-        if (app != null) {
+        if (app != null && !app.overrideUsed) {
             val overrideMillis = overrideMinutes * 60 * 1000
             val newUsage = app.usageToday - overrideMillis
-            updateApp(app.copy(usageToday = newUsage.coerceAtLeast(0)))
+            updateApp(app.copy(usageToday = newUsage.coerceAtLeast(0), overrideUsed = true))
+        }
+    }
+
+    suspend fun resetAllOverrides() {
+        val apps = monitoredAppDao.getAllApps().first()
+        apps.forEach { app ->
+            if (app.overrideUsed) {
+                updateApp(app.copy(overrideUsed = false))
+            }
         }
     }
 }

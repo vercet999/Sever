@@ -13,8 +13,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.automirrored.filled.ListAlt
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,33 +27,37 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.thevercet.sever.R
 import com.thevercet.sever.domain.model.AppInfo
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.components.EmergencyOverrideDialog
+import com.thevercet.sever.ui.theme.JetbrainsMono
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverTheme
+import com.thevercet.sever.ui.theme.SeverWarning
 import com.thevercet.sever.ui.viewmodel.AppState
 import com.thevercet.sever.ui.viewmodel.MonitorScreenState
 import com.thevercet.sever.ui.viewmodel.MonitorViewModel
 import com.thevercet.sever.ui.viewmodel.MonitoredApp
+import java.util.Locale
 
 @Composable
 fun MonitorScreen(
     viewModel: MonitorViewModel = hiltViewModel(),
     onNavigateToSettings: () -> Unit,
-    onNavigateToWidgets: () -> Unit
+    onNavigateToWidgets: () -> Unit,
 ) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var showAppDrawer by remember { mutableStateOf(false) }
     var showEmergencyOverrideDialog by remember { mutableStateOf(false) }
 
@@ -63,10 +71,8 @@ fun MonitorScreen(
         },
         showEmergencyOverrideDialog = showEmergencyOverrideDialog,
         onShowEmergencyOverrideDialogChange = { showEmergencyOverrideDialog = it },
-        onConfirmOverride = { selectedApps ->
-            selectedApps.forEach { app ->
-                viewModel.grantExtraTime(app.packageName)
-            }
+        onConfirmOverride = { appsToOverride ->
+            appsToOverride.forEach { viewModel.grantExtraTime(it.packageName) }
             showEmergencyOverrideDialog = false
         },
         onNavigateToSettings = onNavigateToSettings,
@@ -107,7 +113,8 @@ fun MonitorScreenContent(
                 item { Spacer(modifier = Modifier.height(32.dp)) }
                 item {
                     DailyAllocationRing(
-                        totalAllocation = state.totalAllocation,
+                        totalUsage = state.totalUsage,
+                        totalLimit = state.totalLimit,
                         onAddAppClick = { onShowAppDrawerChange(true) }
                     )
                 }
@@ -149,7 +156,8 @@ fun MonitorScreenContent(
         ) {
             AppDrawer(
                 onDismiss = { onShowAppDrawerChange(false) },
-                onConfirm = onConfirmAppSelection
+                onConfirm = onConfirmAppSelection,
+                monitoredApps = state.monitoredApps.map { it.packageName }
             )
         }
 
@@ -158,7 +166,7 @@ fun MonitorScreenContent(
             enter = fadeIn(animationSpec = tween(300)),
             exit = fadeOut(animationSpec = tween(300))
         ) {
-            val severedApps = state.monitoredApps.filter { it.state == AppState.SEVERED }
+            val severedApps = state.monitoredApps.filter { it.state == AppState.SEVERED && !it.overrideUsed }
             EmergencyOverrideDialog(
                 severedApps = severedApps,
                 onDismiss = { onShowEmergencyOverrideDialogChange(false) },
@@ -226,10 +234,25 @@ fun YearProgress(daysRemaining: Int) {
 }
 
 @Composable
-fun DailyAllocationRing(totalAllocation: String, onAddAppClick: () -> Unit) {
+fun DailyAllocationRing(totalUsage: Long, totalLimit: Long, onAddAppClick: () -> Unit) {
+    val progress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
+    val remainingTime = if (totalLimit > totalUsage) totalLimit - totalUsage else 0L
+
+    fun formatTime(millis: Long): String {
+        val totalSeconds = millis / 1000
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0) {
+            String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+        }
+    }
+
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
         CircularProgressIndicator(
-            progress = 0.25f,
+            progress = progress,
             modifier = Modifier.fillMaxSize(),
             color = SeverAccent,
             strokeWidth = 4.dp,
@@ -237,13 +260,13 @@ fun DailyAllocationRing(totalAllocation: String, onAddAppClick: () -> Unit) {
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = totalAllocation,
+                text = formatTime(remainingTime),
                 fontSize = 48.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetbrainsMono,
                 color = Color.White
             )
-            Text("ALLOCATION", fontSize = 12.sp, color = Color.Gray)
+            Text("REMAINING", fontSize = 12.sp, color = Color.Gray)
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onAddAppClick,
@@ -388,7 +411,7 @@ fun SeverBottomNavBar(onNavigateToSettings: () -> Unit, onNavigateToWidgets: () 
             IconButton(onClick = { /*TODO*/ }) {
                 Icon(
                     Icons.Filled.LinkOff,
-                    contentDescription = "Blocklist",
+                    contentDescription = "Sever Integration",
                     tint = Color.Gray
                 )
             }
@@ -399,159 +422,6 @@ fun SeverBottomNavBar(onNavigateToSettings: () -> Unit, onNavigateToWidgets: () 
                     tint = Color.Gray
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun EmergencyOverrideDialog(
-    severedApps: List<MonitoredApp>,
-    onDismiss: () -> Unit,
-    onConfirm: (Set<MonitoredApp>) -> Unit
-) {
-    var selectedApps by remember { mutableStateOf<Set<MonitoredApp>>(emptySet()) }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SeverDark)
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = "Warning",
-                    tint = SeverWarning,
-                    modifier = Modifier.size(48.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "EMERGENCY OVERRIDE",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "Select apps to temporarily grant a 5-minute override.",
-                    color = Color.LightGray,
-                    textAlign = TextAlign.Center,
-                    fontSize = 14.sp
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    severedApps.forEach { app ->
-                        val isSelected = selectedApps.contains(app)
-                        AppOverrideItem(
-                            app = app,
-                            isSelected = isSelected,
-                            onToggle = {
-                                selectedApps = if (isSelected) {
-                                    selectedApps - app
-                                } else {
-                                    selectedApps + app
-                                }
-                            }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = { onConfirm(selectedApps) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SeverWarning)
-                ) {
-                    Text(
-                        "GRANT 5 MINUTE OVERRIDE",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-                TextButton(onClick = onDismiss) {
-                    Text("CANCEL", color = Color.Gray)
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Card(
-                    shape = RoundedCornerShape(8.dp),
-                    colors = CardDefaults.cardColors(containerColor = SeverSurface)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            buildAnnotatedString {
-                                append("This action is limited to ")
-                                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
-                                    append("one-time use per day")
-                                }
-                                append(". Selected apps will be ")
-                                withStyle(
-                                    style = SpanStyle(
-                                        fontWeight = FontWeight.Bold,
-                                        color = SeverWarning
-                                    )
-                                ) {
-                                    append("permanently severed")
-                                }
-                                append(" again after the 5-minute window expires.")
-                            },
-                            color = Color.LightGray,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AppOverrideItem(
-    app: MonitoredApp,
-    isSelected: Boolean,
-    onToggle: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = SeverSurface)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AsyncImage(
-                model = app.icon,
-                contentDescription = "App Icon",
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(app.name.uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                Text("SEVERED", color = SeverWarning, fontSize = 10.sp)
-            }
-            Switch(
-                checked = isSelected,
-                onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = SeverWarning,
-                    uncheckedThumbColor = Color.LightGray,
-                    uncheckedTrackColor = SeverSurface
-                )
-            )
         }
     }
 }
@@ -617,39 +487,3 @@ fun PreviewMonitorScreenWithApps() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
-@Composable
-fun PreviewEmergencyOverrideDialog() {
-    SeverTheme {
-        EmergencyOverrideDialog(
-            severedApps = listOf(
-                MonitoredApp(
-                    "YOUTUBE",
-                    "com.youtube.android",
-                    null,
-                    "00:00 SEVERED",
-                    1f,
-                    AppState.SEVERED
-                ),
-                MonitoredApp(
-                    "TIKTOK",
-                    "com.tiktok.android",
-                    null,
-                    "00:00 SEVERED",
-                    1f,
-                    AppState.SEVERED
-                ),
-                MonitoredApp(
-                    "INSTAGRAM",
-                    "com.instagram.android",
-                    null,
-                    "00:00 SEVERED",
-                    1f,
-                    AppState.SEVERED
-                )
-            ),
-            onDismiss = {},
-            onConfirm = {}
-        )
-    }
-}

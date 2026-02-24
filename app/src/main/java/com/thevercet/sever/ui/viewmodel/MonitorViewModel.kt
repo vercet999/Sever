@@ -39,7 +39,8 @@ class MonitorViewModel @Inject constructor(
                             icon = getAppIcon(it.packageName),
                             remainingTime = formatTime(it.dailyLimit - it.usageToday),
                             progress = (it.usageToday.toFloat() / it.dailyLimit.toFloat()).coerceIn(0f, 1f),
-                            state = if (it.usageToday >= it.dailyLimit) AppState.SEVERED else AppState.ACTIVE
+                            state = if (it.usageToday >= it.dailyLimit) AppState.SEVERED else AppState.ACTIVE,
+                            overrideUsed = it.overrideUsed
                         )
                     },
                     totalUsage = totalUsage,
@@ -77,6 +78,14 @@ class MonitorViewModel @Inject constructor(
         }
     }
 
+    fun removeMonitoredApp(packageName: String) {
+        viewModelScope.launch {
+            repository.getApp(packageName)?.let {
+                repository.deleteApp(it)
+            }
+        }
+    }
+
     fun grantExtraTime(packageName: String) {
         viewModelScope.launch {
             repository.grantOverrideTime(packageName)
@@ -110,7 +119,8 @@ data class MonitoredApp(
     val icon: Drawable?,
     val remainingTime: String,
     val progress: Float,
-    val state: AppState
+    val state: AppState,
+    val overrideUsed: Boolean = false
 )
 
 enum class AppState {

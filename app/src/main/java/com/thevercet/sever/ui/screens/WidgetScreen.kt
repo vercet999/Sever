@@ -4,31 +4,12 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,25 +21,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.thevercet.sever.ui.theme.JetbrainsMono
-import com.thevercet.sever.ui.theme.SeverAccent
-import com.thevercet.sever.ui.theme.SeverBackground
-import com.thevercet.sever.ui.theme.SeverSurface
-import com.thevercet.sever.ui.theme.SeverTheme
-import com.thevercet.sever.widget.YearProgressWidget
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.viewmodel.MonitorViewModel
+import com.thevercet.sever.widget.SeverStatusWidget
 import java.util.Calendar
 
 @Composable
 fun WidgetScreen(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    viewModel: MonitorViewModel = hiltViewModel()
 ) {
-    WidgetScreenContent(onNavigateBack = onNavigateBack)
+    val state by viewModel.state.collectAsState()
+    WidgetScreenContent(
+        onNavigateBack = onNavigateBack,
+        totalUsage = state.totalUsage,
+        totalLimit = state.totalLimit
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetScreenContent(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    totalUsage: Long,
+    totalLimit: Long
 ) {
     val context = LocalContext.current
     Scaffold(
@@ -84,26 +71,26 @@ fun WidgetScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(24.dp))
-            YearProgressWidgetCard()
+            SeverStatusWidgetCard(totalUsage = totalUsage, totalLimit = totalLimit)
             Spacer(modifier = Modifier.height(24.dp))
             Button(
                 onClick = {
                     val appWidgetManager = AppWidgetManager.getInstance(context)
-                    val myProvider = ComponentName(context, YearProgressWidget::class.java)
+                    val myProvider = ComponentName(context, "com.thevercet.sever.widget.SeverStatusWidgetReceiver")
                     if (appWidgetManager.isRequestPinAppWidgetSupported) {
                         appWidgetManager.requestPinAppWidget(myProvider, null, null)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = SeverSurface)
             ) {
-                Text("Add Year Progress Widget")
+                Text("Add Primary Status Widget")
             }
         }
     }
 }
 
 @Composable
-fun YearProgressWidgetCard() {
+fun SeverStatusWidgetCard(totalUsage: Long, totalLimit: Long) {
     val daysRemaining = remember {
         val calendar = Calendar.getInstance()
         val year = calendar.get(Calendar.YEAR)
@@ -112,12 +99,17 @@ fun YearProgressWidgetCard() {
         daysInYear - dayOfYear
     }
 
-    // Hardcoded values for the circular progress
-    val usageProgress = 0.75f
-    val elapsedTime = "12:45"
+    val usageProgress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
+
+    fun formatTime(millis: Long): String {
+        val totalSeconds = millis / 1000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        return String.format("%02d:%02d", minutes, seconds)
+    }
 
     Column(horizontalAlignment = Alignment.Start, modifier = Modifier.fillMaxWidth()) {
-        Text("YEAR PROGRESS WIDGET", color = Color.Gray, fontSize = 12.sp)
+        Text("PRIMARY STATUS WIDGET", color = Color.Gray, fontSize = 12.sp)
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier
@@ -129,31 +121,35 @@ fun YearProgressWidgetCard() {
         ) {
             // Left Side: Days Remaining
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.width(80.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = daysRemaining.toString(),
                     color = Color.White,
-                    fontSize = 40.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = JetbrainsMono
                 )
                 Text(
                     "DAYS REMAINING",
                     color = Color.Gray,
-                    fontSize = 12.sp
+                    fontSize = 10.sp
                 )
             }
+
+            Spacer(modifier = Modifier.width(25.dp))
 
             // Divider
             Box(
                 modifier = Modifier
                     .width(1.dp)
-                    .height(100.dp)
-                    .background(Color.Gray.copy(alpha = 0.5f))
+                    .height(60.dp)
+                    .background(Color.Gray.copy(alpha = 0.3f))
             )
+
+            Spacer(modifier = Modifier.width(25.dp))
 
             // Right Side: Screen Time Tracker
             Column(
@@ -161,38 +157,43 @@ fun YearProgressWidgetCard() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(100.dp)) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Background track
-                        drawArc(
-                            color = Color.DarkGray,
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                        // Progress arc
-                        drawArc(
-                            color = SeverAccent,
-                            startAngle = -90f,
-                            sweepAngle = 360 * usageProgress,
-                            useCenter = false,
-                            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
+                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = elapsedTime,
+                        text = formatTime(totalUsage),
                         color = Color.White,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetbrainsMono
                     )
+                    Text(
+                        text = " / ${formatTime(totalLimit)} used",
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Normal
+                    )
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                LinearProgressIndicator(
+                    progress = { usageProgress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = SeverAccent,
+                    trackColor = Color.DarkGray
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                val remainingTime = if (totalLimit > totalUsage) totalLimit - totalUsage else 0L
+                Text(
+                    text = "${formatTime(remainingTime)} remaining",
+                    color = Color.Gray,
+                    fontSize = 10.sp
+                )
             }
         }
     }
 }
-
 
 @Preview(showBackground = true)
 @Composable

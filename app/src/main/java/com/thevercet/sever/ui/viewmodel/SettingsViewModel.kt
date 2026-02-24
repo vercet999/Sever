@@ -72,7 +72,9 @@ class SettingsViewModel @Inject constructor(
     val requestBiometricVerification = _requestBiometricVerification.asSharedFlow()
 
     fun setResetTime(hour: Int, minute: Int) {
-        settingsRepository.setResetTime(hour, minute)
+        viewModelScope.launch {
+            settingsRepository.setResetTime(hour, minute)
+        }
     }
 
     fun onBiometricLockToggled(enabled: Boolean) {

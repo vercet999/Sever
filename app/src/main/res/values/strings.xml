@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Sever</string>
+    <string name="sever_status_widget_description">Displays status with circular usage indicator.</string>
+    <string name="sever_linear_widget_description">Displays status with linear usage indicator.</string>
+    <string name="year_status_widget_description">Displays year progress with circular indicator.</string>
+    <string name="year_linear_widget_description">Displays year progress with linear indicator.</string>
     <string name="year_progress_widget_description">Displays the number of days remaining in the current year.</string>
     <string name="accessibility_service_description">Sever needs accessibility permissions to monitor app usage and block apps when limits are exceeded.</string>
     <string name="security_protocol_title">Security Protocol</string>

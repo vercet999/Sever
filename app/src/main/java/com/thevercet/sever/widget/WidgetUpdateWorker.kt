@@ -20,20 +20,38 @@ class WidgetUpdateWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val manager = GlanceAppWidgetManager(context)
-        val glanceIds = manager.getGlanceIds(YearProgressWidget::class.java)
 
         return try {
             val apps = monitoredAppRepository.getAllApps().first()
             val totalUsage = apps.sumOf { it.usageToday }
             val totalLimit = apps.sumOf { it.dailyLimit }
 
-            glanceIds.forEach { glanceId ->
+            // Update SeverStatusWidget (Circular)
+            manager.getGlanceIds(SeverStatusWidget::class.java).forEach { glanceId ->
                 updateAppWidgetState(context, glanceId) { prefs ->
                     prefs[totalUsageKey] = totalUsage
                     prefs[totalLimitKey] = totalLimit
                 }
-                YearProgressWidget().update(context, glanceId)
+                SeverStatusWidget().update(context, glanceId)
             }
+
+            // Update SeverLinearWidget (Linear)
+            manager.getGlanceIds(SeverLinearWidget::class.java).forEach { glanceId ->
+                updateAppWidgetState(context, glanceId) { prefs ->
+                    prefs[totalUsageKey] = totalUsage
+                    prefs[totalLimitKey] = totalLimit
+                }
+                SeverLinearWidget().update(context, glanceId)
+            }
+
+            // Update Year widgets (just a refresh call is enough since they use Calendar)
+            manager.getGlanceIds(YearStatusWidget::class.java).forEach { glanceId ->
+                YearStatusWidget().update(context, glanceId)
+            }
+            manager.getGlanceIds(YearLinearWidget::class.java).forEach { glanceId ->
+                YearLinearWidget().update(context, glanceId)
+            }
+
             Result.success()
         } catch (e: Exception) {
             Result.failure()
