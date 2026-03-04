@@ -48,9 +48,9 @@ class WidgetUpdateWorker @AssistedInject constructor(
             manager.getGlanceIds(YearStatusWidget::class.java).forEach { glanceId ->
                 YearStatusWidget().update(context, glanceId)
             }
-            manager.getGlanceIds(YearLinearWidget::class.java).forEach { glanceId ->
-                YearLinearWidget().update(context, glanceId)
-            }
+//            manager.getGlanceIds(YearLinearWidget::class.java).forEach { glanceId ->
+//                YearLinearWidget().update(context, glanceId)
+//            }
 
             Result.success()
         } catch (e: Exception) {

@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
         android:name=".SeverApplication"
@@ -58,6 +59,7 @@
 
         <receiver
             android:name=".widget.SeverStatusWidgetReceiver"
+            android:label="Primary Usage (Circular)"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -69,6 +71,7 @@
 
         <receiver
             android:name=".widget.SeverLinearWidgetReceiver"
+            android:label="Primary Usage (Linear)"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -80,6 +83,7 @@
 
         <receiver
             android:name=".widget.YearStatusWidgetReceiver"
+            android:label="Year Countdown (Circular)"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -91,6 +95,7 @@
 
         <receiver
             android:name=".widget.YearLinearWidgetReceiver"
+            android:label="Year Countdown (Linear)"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -98,6 +103,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/year_linear_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.YearRemainingWidgetReceiver"
+            android:label="Year Countdown (Icon)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/year_remaining_widget_info" />
         </receiver>
 
         <!-- Remove the default WorkManager initializer -->

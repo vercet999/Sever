@@ -78,7 +78,7 @@ private fun <T> PickerColumn(
     }
 
     Box(
-        modifier = modifier.height(200.dp),
+        modifier = modifier.height(150.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -90,7 +90,7 @@ private fun <T> PickerColumn(
         CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(vertical = 95.dp),
+                contentPadding = PaddingValues(vertical = 40.dp),
                 flingBehavior = rememberSnapFlingBehavior(lazyListState = listState),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -162,7 +162,7 @@ fun CustomTimePickerDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(200.dp)
+                        .height(150.dp)
                         .padding(vertical = 20.dp),
                     contentAlignment = Alignment.Center
                 ) {

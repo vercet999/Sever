@@ -7,6 +7,7 @@
     android:updatePeriodMillis="1800000"
     android:previewImage="@mipmap/sever_icon"
     android:description="@string/year_progress_widget_description"
+    android:label="Year Progress"
     android:initialLayout="@layout/year_progress_widget_initial_layout"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

@@ -5,8 +5,9 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
-    android:previewImage="@mipmap/sever_icon"
+    android:previewImage="@drawable/yearcount_widget_2x2_linear"
     android:description="@string/year_linear_widget_description"
+    android:label="Year Countdown (Linear)"
     android:initialLayout="@layout/year_linear_widget_initial_layout"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

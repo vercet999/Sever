@@ -2,9 +2,21 @@ package com.thevercet.sever.ui.screens
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -14,40 +26,55 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.thevercet.sever.R
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.MonitorViewModel
-import com.thevercet.sever.widget.SeverStatusWidget
-import java.util.Calendar
 
 @Composable
 fun WidgetScreen(
     onNavigateBack: () -> Unit,
     viewModel: MonitorViewModel = hiltViewModel()
 ) {
-    val state by viewModel.state.collectAsState()
     WidgetScreenContent(
         onNavigateBack = onNavigateBack,
-        totalUsage = state.totalUsage,
-        totalLimit = state.totalLimit
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetScreenContent(
-    onNavigateBack: () -> Unit,
-    totalUsage: Long,
-    totalLimit: Long
+    onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val isInPreview = LocalInspectionMode.current
+
+    val widgets = listOf(
+        Widget("Primary Usage (Circular)", R.drawable.sever_widget_4x2_ring, "com.thevercet.sever.widget.SeverStatusWidgetReceiver", isWide = true),
+        Widget("Primary Usage (Linear)", R.drawable.sever_widget_4x2_linear, "com.thevercet.sever.widget.SeverLinearWidgetReceiver", isWide = true),
+        Widget("Year Countdown (Circular)", R.drawable.yearcount_widget_2x2_ring, "com.thevercet.sever.widget.YearStatusWidgetReceiver"),
+        Widget("Year Countdown (Linear)", R.drawable.yearcount_widget_2x2_linear, "com.thevercet.sever.widget.YearLinearWidgetReceiver"),
+        Widget("Year Countdown (Icon)", R.drawable.yearcount_widget_1x1, "com.thevercet.sever.widget.YearRemainingWidgetReceiver"),
+    )
+
+    fun requestPinWidget(receiverClass: String) {
+        if (!isInPreview) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val myProvider = ComponentName(context, receiverClass)
+            if (appWidgetManager.isRequestPinAppWidgetSupported) {
+                appWidgetManager.requestPinAppWidget(myProvider, null, null)
+            }
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -63,135 +90,56 @@ fun WidgetScreenContent(
         },
         containerColor = SeverBackground
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(24.dp))
-            SeverStatusWidgetCard(totalUsage = totalUsage, totalLimit = totalLimit)
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = {
-                    val appWidgetManager = AppWidgetManager.getInstance(context)
-                    val myProvider = ComponentName(context, "com.thevercet.sever.widget.SeverStatusWidgetReceiver")
-                    if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                        appWidgetManager.requestPinAppWidget(myProvider, null, null)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = SeverSurface)
+        Column(modifier = Modifier.padding(paddingValues)) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text("Add Primary Status Widget")
+                items(
+                    items = widgets,
+                    span = { widget ->
+                        if (widget.isWide) GridItemSpan(2) else GridItemSpan(1)
+                    }
+                ) { widget ->
+                    WidgetCard(widget = widget, onClick = { requestPinWidget(widget.receiverClass) })
+                }
             }
         }
     }
 }
 
+data class Widget(val name: String, val previewImage: Int, val receiverClass: String, val isWide: Boolean = false)
+
 @Composable
-fun SeverStatusWidgetCard(totalUsage: Long, totalLimit: Long) {
-    val daysRemaining = remember {
-        val calendar = Calendar.getInstance()
-        val year = calendar.get(Calendar.YEAR)
-        val daysInYear = if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 366 else 365
-        val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
-        daysInYear - dayOfYear
-    }
-
-    val usageProgress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
-
-    fun formatTime(millis: Long): String {
-        val totalSeconds = millis / 1000
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        return String.format("%02d:%02d", minutes, seconds)
-    }
-
-    Column(horizontalAlignment = Alignment.Start, modifier = Modifier.fillMaxWidth()) {
-        Text("PRIMARY STATUS WIDGET", color = Color.Gray, fontSize = 12.sp)
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
+fun WidgetCard(widget: Widget, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(SeverSurface)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = painterResource(id = if (widget.previewImage != 0) widget.previewImage else R.drawable.sever_bold),
+            contentDescription = widget.name,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SeverSurface)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left Side: Days Remaining
-            Column(
-                modifier = Modifier.width(80.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = daysRemaining.toString(),
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetbrainsMono
-                )
-                Text(
-                    "DAYS REMAINING",
-                    color = Color.Gray,
-                    fontSize = 10.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.width(25.dp))
-
-            // Divider
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(60.dp)
-                    .background(Color.Gray.copy(alpha = 0.3f))
-            )
-
-            Spacer(modifier = Modifier.width(25.dp))
-
-            // Right Side: Screen Time Tracker
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = formatTime(totalUsage),
-                        color = Color.White,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetbrainsMono
-                    )
-                    Text(
-                        text = " / ${formatTime(totalLimit)} used",
-                        color = Color.Gray,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                LinearProgressIndicator(
-                    progress = { usageProgress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = SeverAccent,
-                    trackColor = Color.DarkGray
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                val remainingTime = if (totalLimit > totalUsage) totalLimit - totalUsage else 0L
-                Text(
-                    text = "${formatTime(remainingTime)} remaining",
-                    color = Color.Gray,
-                    fontSize = 10.sp
-                )
-            }
-        }
+                .height(if (widget.isWide) 120.dp else 100.dp)
+                .clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.Fit
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = widget.name,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -199,6 +147,6 @@ fun SeverStatusWidgetCard(totalUsage: Long, totalLimit: Long) {
 @Composable
 fun WidgetScreenPreview() {
     SeverTheme {
-        WidgetScreen(onNavigateBack = {})
+        WidgetScreenContent(onNavigateBack = {})
     }
 }

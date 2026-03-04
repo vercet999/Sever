@@ -1,7 +1,11 @@
 package com.thevercet.sever.ui.screens
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
@@ -14,12 +18,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,13 +34,19 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.thevercet.sever.ui.components.CustomTimePickerDialog
 import com.thevercet.sever.ui.components.PasscodeDialog
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.JudgementMode
 import com.thevercet.sever.ui.viewmodel.SettingsUiState
 import com.thevercet.sever.ui.viewmodel.SettingsViewModel
+import com.thevercet.sever.util.NotificationHelper
+import com.thevercet.sever.worker.DailyUpdateWorker
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 // --- Smart Composable (Stateful) ---
 
@@ -49,8 +61,27 @@ fun SettingsScreen(
     val showPasscodeDialog by viewModel.showPasscodeDialog.collectAsState()
     val isVerification by viewModel.passcodeVerificationMode.collectAsState()
     var showTimePicker by remember { mutableStateOf(false) }
-    
+    var isNotificationEnabled by rememberSaveable { mutableStateOf(false) }
+    val isInPreview = LocalInspectionMode.current
+
     val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        isNotificationEnabled = isGranted
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
 
     // Handle Biometric Enrollment Intent
     val launcher = rememberLauncherForActivityResult(
@@ -66,7 +97,7 @@ fun SettingsScreen(
             }
         }
     }
-    
+
     // Handle Verification Request
     LaunchedEffect(Unit) {
         viewModel.requestBiometricVerification.collect {
@@ -83,18 +114,18 @@ fun SettingsScreen(
                         super.onAuthenticationError(errorCode, errString)
                         viewModel.onBiometricVerificationFailed()
                     }
-                    
+
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
                     }
                 })
-                
+
                 val promptInfo = BiometricPrompt.PromptInfo.Builder()
                     .setTitle("Verify Identity")
                     .setSubtitle("Confirm to enable Biometric Lock")
                     .setNegativeButtonText("Cancel")
                     .build()
-                    
+
                 prompt.authenticate(promptInfo)
             } else {
                 viewModel.onBiometricVerificationSucceeded()
@@ -102,11 +133,28 @@ fun SettingsScreen(
         }
     }
 
+    LaunchedEffect(isNotificationEnabled, isInPreview) {
+        if (isInPreview) return@LaunchedEffect
+
+        if (isNotificationEnabled) {
+            NotificationHelper.showYearCountdownNotification(context)
+            val dailyUpdateRequest = PeriodicWorkRequestBuilder<DailyUpdateWorker>(1, TimeUnit.DAYS).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                "dailyYearCountdownUpdate",
+                ExistingPeriodicWorkPolicy.REPLACE,
+                dailyUpdateRequest
+            )
+        } else {
+            NotificationHelper.cancelYearCountdownNotification(context)
+            WorkManager.getInstance(context).cancelUniqueWork("dailyYearCountdownUpdate")
+        }
+    }
+
     if (showTimePicker) {
         CustomTimePickerDialog(
             onDismissRequest = { showTimePicker = false },
             onConfirm = {
-                hour, minute -> viewModel.setResetTime(hour, minute)
+                    hour, minute -> viewModel.setResetTime(hour, minute)
                 showTimePicker = false
             },
             initialHour = uiState.resetHour,
@@ -149,7 +197,21 @@ fun SettingsScreen(
             paddingValues = paddingValues,
             onCycleResetClick = { showTimePicker = true },
             onBiometricLockChange = viewModel::onBiometricLockToggled,
-            onMonitoredAppsClick = onNavigateToMonitoredApps
+            onMonitoredAppsClick = onNavigateToMonitoredApps,
+            isNotificationEnabled = isNotificationEnabled,
+            onNotificationToggle = {
+                if (it) {
+                    if (hasNotificationPermission(context)) {
+                        isNotificationEnabled = true
+                    } else {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                } else {
+                    isNotificationEnabled = false
+                }
+            }
         )
     }
 }
@@ -162,7 +224,9 @@ fun SettingsScreenContent(
     paddingValues: PaddingValues,
     onCycleResetClick: () -> Unit,
     onBiometricLockChange: (Boolean) -> Unit,
-    onMonitoredAppsClick: () -> Unit
+    onMonitoredAppsClick: () -> Unit,
+    isNotificationEnabled: Boolean,
+    onNotificationToggle: (Boolean) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier
@@ -223,7 +287,7 @@ fun SettingsScreenContent(
                         fontSize = 10.sp,
                         modifier = Modifier.padding(start = 16.dp, bottom = 16.dp),
 
-                    )
+                        )
                     HorizontalDivider(color = SeverBackground)
                     SettingsSwitchItem(
                         title = "SHOW FAILURE ON WIDGETS",
@@ -290,6 +354,8 @@ fun SettingsScreenContent(
                         checked = uiState.usageWarnings,
                         onCheckedChange = {}
                     )
+                    HorizontalDivider(color = SeverBackground)
+                    NotificationToggleItem(isEnabled = isNotificationEnabled, onToggle = onNotificationToggle)
                 }
             }
         }
@@ -310,6 +376,32 @@ fun SettingsScreenContent(
 
 
 // --- Reusable Private Components ---
+
+@Composable
+private fun NotificationToggleItem(isEnabled: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text("YEAR COUNTDOWN", color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
+        }
+        Switch(
+            checked = isEnabled,
+            onCheckedChange = onToggle,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = SeverWarning,
+                uncheckedThumbColor = Color.LightGray,
+                uncheckedTrackColor = SeverBackground
+            )
+        )
+    }
+}
 
 @Composable
 private fun SettingsSectionHeader(number: String, title: String) {
@@ -398,7 +490,7 @@ private fun SettingsSwitchItem(
             .fillMaxWidth()
             .height(56.dp)
             .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
@@ -462,7 +554,9 @@ fun SettingsScreenPreview() {
             paddingValues = PaddingValues(0.dp),
             onCycleResetClick = {},
             onBiometricLockChange = {},
-            onMonitoredAppsClick = {}
+            onMonitoredAppsClick = {},
+            isNotificationEnabled = false,
+            onNotificationToggle = {}
         )
     }
 }

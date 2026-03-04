@@ -44,7 +44,10 @@ class SettingsRepository @Inject constructor(
     }
 
     fun setResetTime(hour: Int, minute: Int) {
-        prefs.edit().putInt(KEY_RESET_HOUR, hour).apply()
+        prefs.edit()
+            .putInt(KEY_RESET_HOUR, hour)
+            .putInt(KEY_RESET_MINUTE, minute)
+            .apply()
     }
 
     fun setBiometricLock(enabled: Boolean) {
