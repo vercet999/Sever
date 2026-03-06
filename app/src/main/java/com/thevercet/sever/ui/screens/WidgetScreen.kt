@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,19 +39,14 @@ import com.thevercet.sever.ui.viewmodel.MonitorViewModel
 
 @Composable
 fun WidgetScreen(
-    onNavigateBack: () -> Unit,
     viewModel: MonitorViewModel = hiltViewModel()
 ) {
-    WidgetScreenContent(
-        onNavigateBack = onNavigateBack,
-    )
+    WidgetScreenContent()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WidgetScreenContent(
-    onNavigateBack: () -> Unit
-) {
+fun WidgetScreenContent() {
     val context = LocalContext.current
     val isInPreview = LocalInspectionMode.current
 
@@ -79,11 +72,11 @@ fun WidgetScreenContent(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Widgets", color = Color.White) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
-                    }
+                title = { Text("SYSTEM WIDGETS",
+                    fontFamily = JetbrainsMono,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    letterSpacing = 2.sp)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SeverBackground)
             )
@@ -96,8 +89,8 @@ fun WidgetScreenContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(
                     items = widgets,
@@ -106,6 +99,10 @@ fun WidgetScreenContent(
                     }
                 ) { widget ->
                     WidgetCard(widget = widget, onClick = { requestPinWidget(widget.receiverClass) })
+                }
+                
+                item(span = { GridItemSpan(2) }) {
+                    Spacer(modifier = Modifier.height(120.dp))
                 }
             }
         }
@@ -119,9 +116,9 @@ fun WidgetCard(widget: Widget, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(SeverSurface)
+            .background(SeverSurface.copy(alpha = 0f))
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(
@@ -129,17 +126,17 @@ fun WidgetCard(widget: Widget, onClick: () -> Unit) {
             contentDescription = widget.name,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (widget.isWide) 120.dp else 100.dp)
+                .height(if (widget.isWide) 200.dp else 200.dp)
                 .clip(RoundedCornerShape(8.dp)),
             contentScale = ContentScale.Fit
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = widget.name,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
-        )
+//        Spacer(modifier = Modifier.height(2.dp))
+//        Text(
+//            text = widget.name,
+//            color = Color.White,
+//            fontSize = 14.sp,
+//            fontWeight = FontWeight.Medium
+//        )
     }
 }
 
@@ -147,6 +144,6 @@ fun WidgetCard(widget: Widget, onClick: () -> Unit) {
 @Composable
 fun WidgetScreenPreview() {
     SeverTheme {
-        WidgetScreenContent(onNavigateBack = {})
+        WidgetScreenContent()
     }
 }

@@ -172,7 +172,7 @@ private fun Screen1CoreExplanation() {
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 fontFamily = JetbrainsMono,
-                fontSize = 32.sp
+                fontSize = 22.sp
             )
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -208,7 +208,7 @@ private fun Screen2WhatSeverCanDo() {
                 color = Color.White,
                 textAlign = TextAlign.Start,
                 fontFamily = JetbrainsMono,
-                fontSize = 27.5.sp
+                fontSize = 22.sp
             )
         )
         Spacer(modifier = Modifier.height(24.dp))
@@ -244,7 +244,7 @@ private fun Screen3PrivacyNotice() {
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 fontFamily = JetbrainsMono,
-                fontSize = 32.sp
+                fontSize = 22.sp
             )
         )
         Spacer(modifier = Modifier.height(24.dp))
@@ -253,7 +253,7 @@ private fun Screen3PrivacyNotice() {
             // Circular background for the icon
             Box(
                 modifier = Modifier
-                    .size(150.dp)
+                    .size(120.dp)
                     .clip(CircleShape)
                     .background(SeverAccent.copy(alpha = 0.1f))
                     .border(1.dp, SeverAccent, CircleShape),
@@ -338,13 +338,13 @@ private fun Screen4InstructionalBridge() {
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 fontFamily = JetbrainsMono,
-                fontSize = 32.sp
+                fontSize = 22.sp
             )
         )
         Spacer(modifier = Modifier.height(48.dp))
         Box(
             modifier = Modifier
-                .size(150.dp)
+                .size(120.dp)
                 .clip(CircleShape)
                 .background(SeverAccent.copy(alpha = 0.1f))
                 .border(1.dp, SeverAccent, CircleShape),
@@ -373,11 +373,31 @@ private fun Screen4InstructionalBridge() {
         Spacer(modifier = Modifier.height(48.dp))
         Text(
             text = buildAnnotatedString {
-                append("Next, you'll be taken to your device's\nAccessibility settings. Enable ")
+                append("Next, you'll be taken to your device's Accessibility settings.\n\n")
+
+                append("Scroll to ")
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append("Installed Apps")
+                }
+                append(" or ")
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append("Installed Services")
+                }
+                append(".\n")
+
+                append("Find and tap ")
                 withStyle(style = SpanStyle(color = SeverAccent, fontWeight = FontWeight.Bold)) {
                     append("Sever")
                 }
-                append(" to\nactivate enforcement.")
+                append(". Then turn the switch ")
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append("ON")
+                }
+                append(" and press ")
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append("Allow")
+                }
+                append(" to activate Sever.")
             },
             style = MaterialTheme.typography.bodyLarge.copy(
                 color = Color.Gray,

@@ -1,12 +1,13 @@
 package com.thevercet.sever.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +28,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +58,8 @@ fun MonitorScreen(
     viewModel: MonitorViewModel = hiltViewModel(),
     onNavigateToSettings: () -> Unit,
     onNavigateToWidgets: () -> Unit,
+    onNavigateToBlocklist: () -> Unit,
+    onNavigateToDirectives: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showAppDrawer by remember { mutableStateOf(false) }
@@ -74,9 +78,7 @@ fun MonitorScreen(
         onConfirmOverride = { appsToOverride ->
             appsToOverride.forEach { viewModel.grantExtraTime(it.packageName) }
             showEmergencyOverrideDialog = false
-        },
-        onNavigateToSettings = onNavigateToSettings,
-        onNavigateToWidgets = onNavigateToWidgets
+        }
     )
 }
 
@@ -88,9 +90,7 @@ fun MonitorScreenContent(
     onConfirmAppSelection: (Set<AppInfo>) -> Unit,
     showEmergencyOverrideDialog: Boolean,
     onShowEmergencyOverrideDialogChange: (Boolean) -> Unit,
-    onConfirmOverride: (Set<MonitoredApp>) -> Unit,
-    onNavigateToSettings: () -> Unit,
-    onNavigateToWidgets: () -> Unit
+    onConfirmOverride: (Set<MonitoredApp>) -> Unit
 ) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -98,7 +98,6 @@ fun MonitorScreenContent(
                 .fillMaxSize()
                 .blur(if (showAppDrawer || showEmergencyOverrideDialog) 8.dp else 0.dp),
             topBar = { SeverTopAppBar() },
-            bottomBar = { SeverBottomNavBar(onNavigateToSettings = onNavigateToSettings, onNavigateToWidgets = onNavigateToWidgets) },
             containerColor = SeverBackground
         ) { paddingValues ->
             LazyColumn(
@@ -145,7 +144,8 @@ fun MonitorScreenContent(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(24.dp)) }
+                // Add padding at the bottom so content isn't covered by the floating island
+                item { Spacer(modifier = Modifier.height(140.dp)) }
             }
         }
 
@@ -358,64 +358,139 @@ fun AppStatusItem(app: MonitoredApp) {
 
 
 @Composable
-fun SeverBottomNavBar(onNavigateToSettings: () -> Unit, onNavigateToWidgets: () -> Unit) {
-    BottomAppBar(
-        containerColor = SeverSurface.copy(alpha = 0.8f),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-        modifier = Modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+fun SeverBottomNavBar(
+    onNavigateToSettings: () -> Unit,
+    onNavigateToWidgets: () -> Unit,
+    onNavigateToBlocklist: () -> Unit,
+    onNavigateToDirectives: () -> Unit,
+    onNavigateToMonitor: () -> Unit,
+    currentRoute: String? = "monitor"
+) {
+    // Helper to check if a tab is selected based on route hierarchy
+    fun isSelected(route: String): Boolean {
+        val baseRoute = currentRoute?.substringBefore("/") ?: "monitor"
+        return when (route) {
+            "settings" -> baseRoute == "settings" || baseRoute == "monitored_apps"
+            else -> baseRoute == route
+        }
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .padding(horizontal = 10.dp),
+        shape = CircleShape,
+        color = SeverSurface.copy(alpha = 0.9f),
+        tonalElevation = 8.dp,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onNavigateToWidgets) {
-                Icon(
-                    Icons.Filled.Widgets,
-                    contentDescription = "Widgets",
-                    tint = Color.Gray
+            NavIconButton(
+                icon = Icons.Filled.Widgets,
+                label = "WIDGETS",
+                isSelected = isSelected("widgets"),
+                onClick = onNavigateToWidgets
+            )
+            NavIconButton(
+                icon = Icons.AutoMirrored.Filled.ListAlt,
+                label = "DIRECTIVES",
+                isSelected = isSelected("directives"),
+                onClick = onNavigateToDirectives
+            )
+
+            // Center Sever Button (Monitor)
+            NavIconButton(
+                icon = null,
+                label = "SEVER",
+                isSelected = isSelected("monitor"),
+                onClick = onNavigateToMonitor,
+                isCenter = true
+            )
+
+            NavIconButton(
+                icon = Icons.Filled.LinkOff,
+                label = "BLOCKLIST",
+                isSelected = isSelected("blocklist"),
+                onClick = onNavigateToBlocklist
+            )
+            NavIconButton(
+                icon = Icons.Filled.Settings,
+                label = "SETTINGS",
+                isSelected = isSelected("settings"),
+                onClick = onNavigateToSettings
+            )
+        }
+    }
+}
+
+@Composable
+fun NavIconButton(
+    icon: ImageVector?,
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    isCenter: Boolean = false
+) {
+    val backgroundColor by animateColorAsState(
+        targetValue = if (isSelected) SeverAccent else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "bg_color"
+    )
+
+    Box(
+        modifier = Modifier
+            .height(45.dp)
+            .clip(CircleShape)
+            .background(backgroundColor)
+            .clickable { onClick() }
+            .animateContentSize(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessLow
                 )
-            }
-            IconButton(onClick = { /*TODO*/ }) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ListAlt,
-                    contentDescription = "Directives",
-                    tint = Color.Gray
-                )
-            }
-            Button(
-                onClick = { /*TODO*/ },
-                modifier = Modifier
-                    .width(130.dp)
-                    .height(50.dp),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SeverAccent,
-                    contentColor = Color.Black
-                )
-            ) {
+            )
+            .padding(horizontal = if (isSelected) 16.dp else 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isCenter) {
                 Image(
                     painter = painterResource(id = R.drawable.sever_bold),
-                    contentDescription = "Sever Action",
-                    colorFilter = ColorFilter.tint(Color.Black),
-                    modifier = Modifier.size(30.dp)
+                    contentDescription = label,
+                    colorFilter = ColorFilter.tint(if (isSelected) Color.Black else Color.Gray),
+                    modifier = Modifier.size(24.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("SEVER", fontWeight = FontWeight.Bold)
-            }
-            IconButton(onClick = { /*TODO*/ }) {
+            } else if (icon != null) {
                 Icon(
-                    Icons.Filled.LinkOff,
-                    contentDescription = "Sever Integration",
-                    tint = Color.Gray
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (isSelected) Color.Black else Color.Gray,
+                    modifier = Modifier.size(24.dp)
                 )
             }
-            IconButton(onClick = onNavigateToSettings) {
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = "Settings",
-                    tint = Color.Gray
-                )
+            
+            AnimatedVisibility(
+                visible = isSelected,
+                enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
+                exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = label,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                        fontSize = 12.sp,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -436,48 +511,23 @@ fun PreviewMonitorScreenEmpty() {
             onConfirmAppSelection = {},
             showEmergencyOverrideDialog = false,
             onShowEmergencyOverrideDialogChange = {},
-            onConfirmOverride = {},
-            onNavigateToSettings = {},
-            onNavigateToWidgets = {}
+            onConfirmOverride = {}
         )
     }
 }
 
-@Preview(showBackground = true, name = "With Monitored Apps")
+// Example of how to preview it solo
+@Preview
 @Composable
-fun PreviewMonitorScreenWithApps() {
+fun PreviewNavIslandSolo() {
     SeverTheme {
-        MonitorScreenContent(
-            state = MonitorScreenState(
-                daysRemaining = 321,
-                totalAllocation = "15:00",
-                monitoredApps = listOf(
-                    MonitoredApp(
-                        "VISUAL STREAM",
-                        "com.instagram.android",
-                        null,
-                        "08:23 LEFT",
-                        0.6f,
-                        AppState.ACTIVE
-                    ),
-                    MonitoredApp(
-                        "MICRO-FEED",
-                        "com.twitter.android",
-                        null,
-                        "00:00 SEVERED",
-                        1f,
-                        AppState.SEVERED
-                    )
-                )
-            ),
-            showAppDrawer = false,
-            onShowAppDrawerChange = {},
-            onConfirmAppSelection = {},
-            showEmergencyOverrideDialog = false,
-            onShowEmergencyOverrideDialogChange = {},
-            onConfirmOverride = {},
+        SeverBottomNavBar(
             onNavigateToSettings = {},
-            onNavigateToWidgets = {}
+            onNavigateToWidgets = {},
+            onNavigateToBlocklist = {},
+            onNavigateToDirectives = {},
+            onNavigateToMonitor = {},
+            currentRoute = "monitor"
         )
     }
 }

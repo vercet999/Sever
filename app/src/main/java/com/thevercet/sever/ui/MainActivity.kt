@@ -3,21 +3,32 @@ package com.thevercet.sever.ui
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.compose.setContent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.service.UsageTrackingService
 import com.thevercet.sever.ui.screens.*
+import com.thevercet.sever.ui.theme.SeverBackground
 import com.thevercet.sever.ui.theme.SeverTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -97,33 +108,113 @@ class MainActivity : FragmentActivity() {
                     }
 
                     val startDestination = if (isAccessibilityEnabled) "monitor" else "onboarding"
+                    val navBackStackEntry by navController.currentBackStackEntryAsState()
+                    val currentDestination = navBackStackEntry?.destination
 
-                    NavHost(navController = navController, startDestination = startDestination) {
-                        composable("onboarding") {
-                            SeverOnboardingScreen()
+                    val routeOrder = listOf("widgets", "directives", "monitor", "blocklist", "settings")
+                    
+                    fun getRouteIndex(route: String?): Int {
+                        val baseRoute = route?.substringBefore("/") ?: return 2
+                        if (baseRoute == "monitored_apps") return 4
+                        val index = routeOrder.indexOf(baseRoute)
+                        return if (index != -1) index else 2
+                    }
+
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        NavHost(
+                            navController = navController,
+                            startDestination = startDestination,
+                            enterTransition = {
+                                val initialIndex = getRouteIndex(initialState.destination.route)
+                                val targetIndex = getRouteIndex(targetState.destination.route)
+                                if (initialIndex == targetIndex) {
+                                    fadeIn(animationSpec = tween(300))
+                                } else if (targetIndex > initialIndex) {
+                                    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Left, animationSpec = tween(500))
+                                } else {
+                                    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, animationSpec = tween(500))
+                                }
+                            },
+                            exitTransition = {
+                                val initialIndex = getRouteIndex(initialState.destination.route)
+                                val targetIndex = getRouteIndex(targetState.destination.route)
+                                if (initialIndex == targetIndex) {
+                                    fadeOut(animationSpec = tween(300))
+                                } else if (targetIndex > initialIndex) {
+                                    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Left, animationSpec = tween(500))
+                                } else {
+                                    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, animationSpec = tween(500))
+                                }
+                            }
+                        ) {
+                            composable("onboarding") {
+                                SeverOnboardingScreen()
+                            }
+                            composable("monitor") {
+                                MonitorScreen(
+                                    onNavigateToSettings = { navigateTab(navController, "settings") },
+                                    onNavigateToWidgets = { navigateTab(navController, "widgets") },
+                                    onNavigateToBlocklist = { navigateTab(navController, "blocklist") },
+                                    onNavigateToDirectives = { navigateTab(navController, "directives") }
+                                )
+                            }
+                            composable("settings") {
+                                SettingsScreen(
+                                    onNavigateToMonitoredApps = { navController.navigate("monitored_apps") }
+                                )
+                            }
+                            composable("monitored_apps") {
+                                MonitoredAppsScreen(onNavigateBack = { navController.popBackStack() })
+                            }
+                            composable("widgets") {
+                                WidgetScreen()
+                            }
+                            composable("blocklist") {
+                                BlocklistScreen()
+                            }
+                            composable("directives") {
+                                DirectivesScreen(
+                                    onNavigateToNewOrder = { navController.navigate("new_order") }
+                                )
+                            }
+                            composable("new_order") {
+                                NewOrderScreen(onNavigateBack = { navController.popBackStack() })
+                            }
                         }
-                        composable("monitor") {
-                            MonitorScreen(
-                                onNavigateToSettings = { navController.navigate("settings") },
-                                onNavigateToWidgets = { navController.navigate("widgets") }
-                            )
-                        }
-                        composable("settings") {
-                            SettingsScreen(
-                                onNavigateBack = { navController.popBackStack() },
-                                onNavigateToMonitoredApps = { navController.navigate("monitored_apps") }
-                            )
-                        }
-                        composable("monitored_apps") {
-                            MonitoredAppsScreen(onNavigateBack = { navController.popBackStack() })
-                        }
-                        composable("widgets") {
-                            WidgetScreen(
-                                onNavigateBack = { navController.popBackStack() }
-                            )
+
+                        // Floating Navigation Island - persistent and stays on top
+                        if (currentDestination?.route != "onboarding" && currentDestination?.route != "new_order") {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 15.dp)
+                            ) {
+                                SeverBottomNavBar(
+                                    onNavigateToSettings = { navigateTab(navController, "settings") },
+                                    onNavigateToWidgets = { navigateTab(navController, "widgets") },
+                                    onNavigateToBlocklist = { navigateTab(navController, "blocklist") },
+                                    onNavigateToDirectives = { navigateTab(navController, "directives") },
+                                    onNavigateToMonitor = { navigateTab(navController, "monitor") },
+                                    currentRoute = currentDestination?.route
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun navigateTab(navController: androidx.navigation.NavHostController, route: String) {
+        val currentRoute = navController.currentDestination?.route?.substringBefore("/")
+        if (currentRoute != route) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
         }
     }

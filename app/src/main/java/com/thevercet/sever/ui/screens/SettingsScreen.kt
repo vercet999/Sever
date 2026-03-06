@@ -2,7 +2,6 @@ package com.thevercet.sever.ui.screens
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,12 +46,9 @@ import com.thevercet.sever.worker.DailyUpdateWorker
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-// --- Smart Composable (Stateful) ---
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onNavigateBack: () -> Unit,
     onNavigateToMonitoredApps: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -83,7 +78,6 @@ fun SettingsScreen(
         }
     }
 
-    // Handle Biometric Enrollment Intent
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { }
@@ -98,7 +92,6 @@ fun SettingsScreen(
         }
     }
 
-    // Handle Verification Request
     LaunchedEffect(Unit) {
         viewModel.requestBiometricVerification.collect {
             val activity = context as? FragmentActivity
@@ -176,15 +169,9 @@ fun SettingsScreen(
             Column {
                 TopAppBar(
                     title = { Text("SYSTEM CONFIGURATION", fontFamily = JetbrainsMono) },
-                    navigationIcon = {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = SeverBackground,
-                        titleContentColor = Color.White,
-                        navigationIconContentColor = Color.White
+                        titleContentColor = Color.White
                     )
                 )
                 HorizontalDivider(color = SeverSurface, thickness = 1.dp)
@@ -215,8 +202,6 @@ fun SettingsScreen(
         )
     }
 }
-
-// --- Dumb Composable (Stateless) ---
 
 @Composable
 fun SettingsScreenContent(
@@ -360,7 +345,7 @@ fun SettingsScreenContent(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(20.dp)) }
+        item { Spacer(modifier = Modifier.height(120.dp)) }
 
         item {
             Text(
@@ -374,8 +359,6 @@ fun SettingsScreenContent(
     }
 }
 
-
-// --- Reusable Private Components ---
 
 @Composable
 private fun NotificationToggleItem(isEnabled: Boolean, onToggle: (Boolean) -> Unit) {
@@ -538,8 +521,6 @@ fun SettingsSegmentedButtonItem(
     }
 }
 
-
-// --- Preview ---
 
 @Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
