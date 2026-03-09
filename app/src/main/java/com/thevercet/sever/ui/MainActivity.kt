@@ -20,10 +20,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.service.UsageTrackingService
@@ -116,6 +118,7 @@ class MainActivity : FragmentActivity() {
                     fun getRouteIndex(route: String?): Int {
                         val baseRoute = route?.substringBefore("/") ?: return 2
                         if (baseRoute == "monitored_apps") return 4
+                        if (baseRoute == "briefing_room") return 1 // Directives tab index
                         val index = routeOrder.indexOf(baseRoute)
                         return if (index != -1) index else 2
                     }
@@ -174,16 +177,29 @@ class MainActivity : FragmentActivity() {
                             }
                             composable("directives") {
                                 DirectivesScreen(
-                                    onNavigateToNewOrder = { navController.navigate("new_order") }
+                                    onNavigateToNewOrder = { navController.navigate("new_order") },
+                                    onNavigateToBriefing = { id -> navController.navigate("briefing_room/$id") }
                                 )
                             }
                             composable("new_order") {
                                 NewOrderScreen(onNavigateBack = { navController.popBackStack() })
                             }
+                            composable(
+                                "briefing_room/{directiveId}",
+                                arguments = listOf(navArgument("directiveId") { type = NavType.IntType })
+                            ) { backStackEntry ->
+                                val directiveId = backStackEntry.arguments?.getInt("directiveId") ?: 0
+                                BriefingRoomScreen(
+                                    directiveId = directiveId,
+                                    onNavigateBack = { navController.popBackStack() }
+                                )
+                            }
                         }
 
                         // Floating Navigation Island - persistent and stays on top
-                        if (currentDestination?.route != "onboarding" && currentDestination?.route != "new_order") {
+                        if (currentDestination?.route != "onboarding" && 
+                            currentDestination?.route != "new_order" &&
+                            currentDestination?.route?.startsWith("briefing_room") != true) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)

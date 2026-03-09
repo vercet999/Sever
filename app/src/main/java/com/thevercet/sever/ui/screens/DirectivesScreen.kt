@@ -1,15 +1,21 @@
 package com.thevercet.sever.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material3.*
@@ -18,32 +24,212 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thevercet.sever.data.local.DirectiveEntity
 import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DirectivesScreen(onNavigateToNewOrder: () -> Unit) {
-    var selectedFilter by remember { mutableStateOf<DirectiveStatus?>(null) }
+fun DirectivesScreen(
+    onNavigateToNewOrder: () -> Unit,
+    onNavigateToBriefing: (Int) -> Unit,
+    viewModel: DirectiveViewModel = hiltViewModel()
+) {
+    val directives by viewModel.allDirectives.collectAsStateWithLifecycle()
+
+    DirectivesScreenContent(
+        directives = directives,
+        onNavigateToNewOrder = onNavigateToNewOrder,
+        onNavigateToBriefing = onNavigateToBriefing,
+        onDeleteDirective = { viewModel.deleteDirective(it) }
+    )
+}
+
+@Composable
+fun DirectiveItem(directive: DirectiveEntity, modifier: Modifier = Modifier) {
+    val statusColor = when (directive.status) {
+        "ACTIVE" -> SeverAccent
+        "PENDING" -> Color.Gray
+        "FAILED" -> SeverWarning
+        else -> Color.Gray
+    }
+
+    val icon = when (directive.category) {
+        "Physical" -> Icons.AutoMirrored.Filled.DirectionsRun
+        "Mental" -> Icons.Default.Psychology
+        "Professional" -> Icons.Default.Work
+        "Financial" -> Icons.Default.Payments
+        "Social" -> Icons.Default.Groups
+        "Restriction" -> Icons.Default.Block
+        else -> Icons.AutoMirrored.Filled.Assignment
+    }
+
+    val currentTime = System.currentTimeMillis()
+    val startDateTime = directive.startDateTime ?: directive.createdAt
+    val isAfterStart = currentTime >= startDateTime
+    
+    val timeLeft = (directive.deadlineDateTime - currentTime).coerceAtLeast(0)
+    val totalDuration = (directive.deadlineDateTime - startDateTime).coerceAtLeast(1)
+    
+    val progress = if (directive.status == "ACTIVE" || (directive.status == "PENDING" && isAfterStart)) {
+        (1f - (timeLeft.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
+    } else 0f
+
+    val (statusText, label) = when {
+        directive.status == "FAILED" -> "FAILURE" to "IMMINENT"
+        directive.status == "PENDING" && !isAfterStart -> {
+            val timeToStart = startDateTime - currentTime
+            val daysToStart = TimeUnit.MILLISECONDS.toDays(timeToStart)
+            "D-${daysToStart.toString().padStart(2, '0')}" to "T-MINUS"
+        }
+        else -> {
+            val daysLeft = TimeUnit.MILLISECONDS.toDays(timeLeft)
+            "D-${daysLeft.toString().padStart(2, '0')}" to "REMAINING"
+        }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SeverSurface),
+        shape = RoundedCornerShape(4.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            // Left Status Bar
+            Box(
+                modifier = Modifier
+                    .width(8.dp)
+                    .fillMaxHeight()
+                    .background(statusColor)
+            )
+
+            Row(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Icon Box
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                        .border(1.dp, Color.Gray.copy(alpha = 0.1f), RoundedCornerShape(4.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                // Center Content
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = directive.title.uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontFamily = JetbrainsMono
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        color = Color.Gray.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = directive.category.uppercase(),
+                            color = Color.Gray,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetbrainsMono,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                // Right Content
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = statusText,
+                        color = if (directive.status == "FAILED") SeverWarning else statusColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        fontFamily = JetbrainsMono
+                    )
+                    Text(
+                        text = label,
+                        color = Color.Gray,
+                        fontSize = 10.sp,
+                        fontFamily = JetbrainsMono
+                    )
+                }
+            }
+
+            // Status Dot
+            Box(
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(statusColor)
+                    .align(Alignment.TopEnd)
+            )
+            
+            // Bottom Progress Bar
+            if (directive.status == "ACTIVE" || (directive.status == "PENDING" && isAfterStart)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(2.dp)
+                        .align(Alignment.BottomStart)
+                        .padding(start = 8.dp)
+                        .background(statusColor)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DirectivesScreenContent(
+    directives: List<DirectiveEntity>,
+    onNavigateToNewOrder: () -> Unit,
+    onNavigateToBriefing: (Int) -> Unit,
+    onDeleteDirective: (DirectiveEntity) -> Unit
+) {
+    var selectedFilter by remember { mutableStateOf<String?>(null) }
     val tabs = listOf(
-        "ACTIVE" to DirectiveStatus.ACTIVE,
-        "PENDING" to DirectiveStatus.PENDING,
-        "FAILED" to DirectiveStatus.FAILED
+        "ACTIVE" to "ACTIVE",
+        "PENDING" to "PENDING",
+        "FAILED" to "FAILED"
     )
 
-    val filteredDirectives = remember(selectedFilter) {
-        if (selectedFilter == null) sampleDirectives
-        else sampleDirectives.filter { it.status == selectedFilter }
+    val filteredDirectives = remember(directives, selectedFilter) {
+        if (selectedFilter == null) directives
+        else directives.filter { it.status == selectedFilter }
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         "DIRECTIVES",
@@ -68,7 +254,6 @@ fun DirectivesScreen(onNavigateToNewOrder: () -> Unit) {
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Custom Tab Row with Filtering
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -78,9 +263,10 @@ fun DirectivesScreen(onNavigateToNewOrder: () -> Unit) {
                     tabs.forEach { (title, status) ->
                         val isSelected = selectedFilter == status
                         val tabColor = when(status) {
-                            DirectiveStatus.ACTIVE -> SeverAccent
-                            DirectiveStatus.PENDING -> Color.Gray
-                            DirectiveStatus.FAILED -> SeverWarning
+                            "ACTIVE" -> SeverAccent
+                            "PENDING" -> Color.Gray
+                            "FAILED" -> SeverWarning
+                            else -> Color.Gray
                         }
                         
                         Column(
@@ -116,29 +302,31 @@ fun DirectivesScreen(onNavigateToNewOrder: () -> Unit) {
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Directives List
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredDirectives) { directive ->
-                        DirectiveItem(directive)
+                    items(filteredDirectives, key = { it.id }) { directive ->
+                        SwipeToRevealDelete(
+                            onDelete = { onDeleteDirective(directive) },
+                            onClick = { onNavigateToBriefing(directive.id) }
+                        ) {
+                            DirectiveItem(directive = directive)
+                        }
                     }
-                    // Spacer to ensure content isn't covered by floating bar and island
                     item { Spacer(modifier = Modifier.height(200.dp)) }
                 }
             }
 
-            // Footer Section (Discipline Score & The Judge)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(SeverBackground)
                     .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 85.dp) // Gap above persistent island
+                    .padding(top = 8.dp, bottom = 85.dp)
             ) {
                 HorizontalDivider(color = Color.Gray.copy(alpha = 0.2f), thickness = 1.dp)
                 Spacer(modifier = Modifier.height(16.dp))
@@ -205,172 +393,145 @@ fun DirectivesScreen(onNavigateToNewOrder: () -> Unit) {
 }
 
 @Composable
-fun DirectiveItem(directive: Directive) {
-    val statusColor = when (directive.status) {
-        DirectiveStatus.ACTIVE -> SeverAccent
-        DirectiveStatus.PENDING -> Color.Gray
-        DirectiveStatus.FAILED -> SeverWarning
-    }
+fun SwipeToRevealDelete(
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var lastSettledX by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val revealWidth = 80.dp
+    val revealWidthPx = with(density) { revealWidth.toPx() }
+    
+    val animatedOffset by animateFloatAsState(
+        targetValue = offsetX,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
+        label = "offset"
+    )
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = SeverSurface),
-        shape = RoundedCornerShape(4.dp),
-        modifier = Modifier.fillMaxWidth()
+    var screenWidth by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { screenWidth = it.width.toFloat() }
+            .clip(RoundedCornerShape(4.dp))
+            .background(SeverWarning)
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            // Left Status Bar
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .background(statusColor)
-            )
+        // Delete button (background)
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(revealWidth)
+                .fillMaxHeight()
+                .clickable { 
+                    offsetX = 0f
+                    lastSettledX = 0f
+                    onDelete() 
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Delete, null, tint = Color.White)
+        }
 
-            Row(
-                modifier = Modifier
-                    .padding(16.dp)
-                    .padding(start = 12.dp), // Extra padding for left bar
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Icon Box
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                        .border(1.dp, Color.Gray.copy(alpha = 0.1f), RoundedCornerShape(4.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        directive.icon,
-                        contentDescription = null,
-                        tint = statusColor,
-                        modifier = Modifier.size(24.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                .background(SeverBackground)
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            offsetX = (offsetX + dragAmount).coerceAtMost(0f)
+                            // Full swipe past 75% triggers delete
+                            if (screenWidth > 0 && -offsetX > screenWidth * 0.75f) {
+                                // Just visual for now, confirmation happens on end
+                            }
+                        },
+                        onDragEnd = {
+                            if (screenWidth > 0) {
+                                when {
+                                    // State 3: Swipe past 75% threshold
+                                    -offsetX > screenWidth * 0.75f -> {
+                                        offsetX = 0f
+                                        lastSettledX = 0f
+                                        onDelete()
+                                    }
+                                    // State 3: Second swipe left while already revealed
+                                    lastSettledX < 0f && offsetX < lastSettledX - (20.dp.toPx()) -> {
+                                        offsetX = 0f
+                                        lastSettledX = 0f
+                                        onDelete()
+                                    }
+                                    // State 2: 20% Reveal threshold
+                                    -offsetX > screenWidth * 0.2f -> {
+                                        offsetX = -revealWidthPx
+                                        lastSettledX = -revealWidthPx
+                                    }
+                                    // Reset on swipe right or insufficient swipe
+                                    else -> {
+                                        offsetX = 0f
+                                        lastSettledX = 0f
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // Center Content
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = directive.title,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        fontFamily = JetbrainsMono
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        color = Color.Gray.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Text(
-                            text = directive.category,
-                            color = Color.Gray,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = JetbrainsMono,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                .clickable {
+                    if (lastSettledX == 0f) {
+                        onClick()
+                    } else {
+                        offsetX = 0f
+                        lastSettledX = 0f
                     }
                 }
-
-                // Right Content
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = directive.statusText,
-                        color = if (directive.status == DirectiveStatus.FAILED) SeverWarning else statusColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        fontFamily = JetbrainsMono
-                    )
-                    Text(
-                        text = directive.label,
-                        color = Color.Gray,
-                        fontSize = 10.sp,
-                        fontFamily = JetbrainsMono
-                    )
-                }
-            }
-
-            // Status Dot
-            Box(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(statusColor)
-                    .align(Alignment.TopEnd)
-            )
-            
-            // Bottom Progress Bar (for active ones)
-            if (directive.status == DirectiveStatus.ACTIVE) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.4f)
-                        .height(2.dp)
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp)
-                        .background(statusColor)
-                )
-            }
+        ) {
+            content()
         }
     }
 }
 
-enum class DirectiveStatus {
-    ACTIVE, PENDING, FAILED
-}
-
-data class Directive(
-    val title: String,
-    val category: String,
-    val statusText: String,
-    val label: String,
-    val icon: ImageVector,
-    val status: DirectiveStatus,
-    val progress: Float = 0f
-)
-
-val sampleDirectives = listOf(
-    Directive(
-        "SIX PACK",
-        "KINETIC",
-        "D-68",
-        "REMAINING",
-        Icons.Default.ElectricBolt,
-        DirectiveStatus.ACTIVE
-    ),
-    Directive(
-        "DEEP WORK",
-        "COGNITIVE",
-        "D-24",
-        "REMAINING",
-        Icons.Default.Psychology,
-        DirectiveStatus.ACTIVE
-    ),
-    Directive(
-        "5AM WAKE UP",
-        "PROTOCOL",
-        "T-MINUS",
-        "STARTS D-02",
-        Icons.Default.Assignment,
-        DirectiveStatus.PENDING
-    ),
-    Directive(
-        "NO SUGAR",
-        "RESTRICTIONS",
-        "FAILURE",
-        "IMMINENT",
-        Icons.Default.Block,
-        DirectiveStatus.FAILED
-    )
-)
-
 @Preview
 @Composable
 fun DirectivesScreenPreview() {
+    val sampleData = listOf(
+        DirectiveEntity(
+            id = 1,
+            title = "Six Pack",
+            note = "",
+            category = "Physical",
+            threatLevel = "IMPORTANT",
+            startImmediately = true,
+            startDateTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2),
+            deadlineDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(5),
+            status = "ACTIVE"
+        ),
+        DirectiveEntity(
+            id = 2,
+            title = "Deep Work",
+            note = "",
+            category = "Mental",
+            threatLevel = "IMPORTANT",
+            startImmediately = true,
+            startDateTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1),
+            deadlineDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
+            status = "ACTIVE"
+        ),
+        DirectiveEntity(
+            id = 3,
+            title = "5AM Wake Up",
+            note = "",
+            category = "Physical",
+            threatLevel = "ROUTINE",
+            startImmediately = false,
+            startDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
+            deadlineDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2),
+            status = "PENDING"
+        )
+    )
     SeverTheme {
-        DirectivesScreen(onNavigateToNewOrder = {})
+        DirectivesScreenContent(directives = sampleData, onNavigateToNewOrder = {}, onNavigateToBriefing = {}, onDeleteDirective = {})
     }
 }
