@@ -4,15 +4,19 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "directives")
-data class DirectiveEntity(
+data class Directive(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val title: String,
-    val note: String,
-    val category: String,
-    val threatLevel: String,
-    val startImmediately: Boolean,
-    val startDateTime: Long?, // Timestamp
-    val deadlineDateTime: Long, // Timestamp
-    val status: String = "ACTIVE", // ACTIVE, PENDING, FAILED, COMPLETED
-    val createdAt: Long = System.currentTimeMillis()
+    val description: String,
+    val directiveClass: DirectiveClass,
+    val threatLevel: ThreatLevel,
+    val createdAt: Long,
+    val startTime: Long,
+    val deadline: Long,
+    val currentDayStreak: Int = 0,
+    val currentWeekStreak: Int = 0,
+    val totalSuccesses: Int = 0,
+    val totalFailures: Int = 0,
+    val status: DirectiveStatus,
+    val performanceLog: List<Boolean> = emptyList()
 )

@@ -1,116 +1,98 @@
 package com.thevercet.sever.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.thevercet.sever.ui.theme.JetbrainsMono
-import com.thevercet.sever.ui.theme.SeverAccent
-import com.thevercet.sever.ui.theme.SeverDark
-import com.thevercet.sever.ui.theme.SeverSurface
-import com.thevercet.sever.ui.theme.SeverTheme
-import kotlin.math.abs
+import com.thevercet.sever.ui.theme.*
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun <T> PickerColumn(
-    items: List<T>,
-    initialValue: T,
-    onValueChange: (T) -> Unit,
+fun WheelPicker(
+    items: List<String>,
+    selectedValue: String,
     modifier: Modifier = Modifier,
-    itemToString: (T) -> String = { it.toString() }
+    onItemSelected: (String) -> Unit,
+    minIndex: Int = 0,
+    isInfinite: Boolean = false
 ) {
-    val initialIndex = items.indexOf(initialValue).coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val infiniteCount = 10000
+    val initialIndex = if (isInfinite && items.isNotEmpty()) {
+        val middle = (infiniteCount / 2)
+        val targetIndex = items.indexOf(selectedValue).coerceAtLeast(minIndex)
+        if (targetIndex != -1) {
+            middle - (middle % items.size) + targetIndex
+        } else middle
+    } else {
+        items.indexOf(selectedValue).coerceAtLeast(minIndex).coerceAtMost(items.size - 1).coerceAtLeast(0)
+    }
 
-    val centralVisibleIndex by remember {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val visibleItems = layoutInfo.visibleItemsInfo
-            if (visibleItems.isEmpty()) return@derivedStateOf -1
-            val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-            visibleItems.minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }?.index ?: -1
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { if (isInfinite && items.isNotEmpty()) infiniteCount else items.size }
+    )
+
+    LaunchedEffect(selectedValue, items) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val currentIndex = pagerState.currentPage % items.size
+        val targetIndexInItems = items.indexOf(selectedValue).coerceAtLeast(minIndex)
+        if (targetIndexInItems != -1 && currentIndex != targetIndexInItems) {
+            val delta = targetIndexInItems - currentIndex
+            pagerState.animateScrollToPage(pagerState.currentPage + delta)
         }
     }
 
-    LaunchedEffect(centralVisibleIndex) {
-        if (centralVisibleIndex != -1 && centralVisibleIndex < items.size) {
-            onValueChange(items[centralVisibleIndex])
+    LaunchedEffect(pagerState.currentPage, minIndex, items) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val currentIndex = pagerState.currentPage % items.size
+        if (currentIndex < minIndex) {
+            pagerState.scrollToPage(pagerState.currentPage + (minIndex - currentIndex))
         }
+        onItemSelected(items[pagerState.currentPage % items.size])
     }
 
-    Box(
-        modifier = modifier.height(150.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(SeverAccent)
-        )
-        CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(vertical = 40.dp),
-                flingBehavior = rememberSnapFlingBehavior(lazyListState = listState),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                items(items.size) { index ->
-                    val isSelected = index == centralVisibleIndex
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(30.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = itemToString(items[index]),
-                            color = if (isSelected) SeverDark else Color.White,
-                            fontSize = 15.sp,
-                            fontFamily = JetbrainsMono
-                        )
-                    }
-                }
-            }
+    VerticalPager(
+        state = pagerState,
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        pageSize = PageSize.Fixed(40.dp),
+        contentPadding = PaddingValues(vertical = 40.dp)
+    ) { page ->
+        if (items.isEmpty()) return@VerticalPager
+        val itemIndex = page % items.size
+        val isSelected = (pagerState.currentPage % items.size) == itemIndex
+        val isDisabled = itemIndex < minIndex && !isInfinite
+
+        Box(modifier = Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = items[itemIndex],
+                color = when {
+                    isSelected -> SeverAccent
+                    isDisabled -> Color.DarkGray.copy(alpha = 0.3f)
+                    else -> Color.Gray.copy(alpha = 0.5f)
+                },
+                fontSize = if (isSelected) 18.sp else 14.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                fontFamily = JetbrainsMono,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -122,7 +104,6 @@ fun CustomTimePickerDialog(
     initialHour: Int,
     initialMinute: Int
 ) {
-    // Convert initial 24h to 12h format
     val initialIsAm = initialHour < 12
     val initialHour12 = when {
         initialHour == 0 -> 12
@@ -131,87 +112,104 @@ fun CustomTimePickerDialog(
     }
     val initialMinuteRounded = ((initialMinute / 10.0).roundToInt() * 10).coerceAtMost(50)
 
-
-    var selectedHour12 by remember { mutableStateOf(initialHour12) }
-    var selectedMinute by remember { mutableStateOf(initialMinuteRounded) }
+    var selectedHour12 by remember { mutableIntStateOf(initialHour12) }
+    var selectedMinute by remember { mutableIntStateOf(initialMinuteRounded) }
     var selectedPeriod by remember { mutableStateOf(if (initialIsAm) "AM" else "PM") }
 
-    val hours = (1..12).toList()
-    val minutes = (0..5).map { it * 10 }
+    val hours = (1..12).map { it.toString().padStart(2, '0') }
+    val minutes = (0..5).map { (it * 10).toString().padStart(2, '0') }
     val periods = listOf("AM", "PM")
 
     Dialog(onDismissRequest = onDismissRequest) {
         Card(
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SeverDark)
+            colors = CardDefaults.cardColors(containerColor = SeverBackground),
+            border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f))
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(24.dp))
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
                     "CYCLE RESET POINT",
                     color = Color.White,
                     fontFamily = JetbrainsMono,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "Set your desired time to reset your daily limit",
                     color = Color.Gray,
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    fontFamily = JetbrainsMono
                 )
+                Spacer(Modifier.height(24.dp))
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(150.dp)
-                        .padding(vertical = 20.dp),
-                    contentAlignment = Alignment.Center
+                        .height(120.dp)
+                        .background(SeverSurface, RoundedCornerShape(8.dp))
+                        .border(1.dp, Color.Gray.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
                 ) {
-                    Row(
-                        modifier = Modifier.border(1.dp, SeverSurface)
-                    ) {
-                        PickerColumn(
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        WheelPicker(
                             items = hours,
-                            initialValue = selectedHour12,
-                            onValueChange = { selectedHour12 = it },
-                            itemToString = { "%02d".format(it) },
-                            modifier = Modifier.width(80.dp)
+                            selectedValue = selectedHour12.toString().padStart(2, '0'),
+                            onItemSelected = { selectedHour12 = it.toInt() },
+                            modifier = Modifier.weight(1f),
+                            isInfinite = true
                         )
-                        PickerColumn(
+                        WheelPicker(
                             items = minutes,
-                            initialValue = selectedMinute,
-                            onValueChange = { selectedMinute = it },
-                            itemToString = { "%02d".format(it) },
-                            modifier = Modifier.width(80.dp)
+                            selectedValue = selectedMinute.toString().padStart(2, '0'),
+                            onItemSelected = { selectedMinute = it.toInt() },
+                            modifier = Modifier.weight(1f),
+                            isInfinite = true
                         )
-                        PickerColumn(
+                        WheelPicker(
                             items = periods,
-                            initialValue = selectedPeriod,
-                            onValueChange = { selectedPeriod = it },
-                            modifier = Modifier.width(80.dp)
+                            selectedValue = selectedPeriod,
+                            onItemSelected = { selectedPeriod = it },
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .align(Alignment.Center)
+                            .background(SeverAccent.copy(alpha = 0.1f))
+                            .border(1.dp, SeverAccent.copy(alpha = 0.3f))
+                    )
                 }
+
+                Spacer(Modifier.height(24.dp))
+
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.End
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(onClick = onDismissRequest) {
+                    TextButton(
+                        onClick = onDismissRequest,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text("CANCEL", color = Color.Gray, fontFamily = JetbrainsMono)
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = {
-                            // Convert back to 24h format
                             val finalHour = when {
-                                selectedPeriod == "AM" && selectedHour12 == 12 -> 0 // 12 AM is 00h
+                                selectedPeriod == "AM" && selectedHour12 == 12 -> 0
                                 selectedPeriod == "PM" && selectedHour12 < 12 -> selectedHour12 + 12
                                 else -> selectedHour12
                             }
                             onConfirm(finalHour, selectedMinute)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SeverAccent)
+                        colors = ButtonDefaults.buttonColors(containerColor = SeverAccent),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Text("CONFIRM", color = Color.Black, fontFamily = JetbrainsMono, fontWeight = FontWeight.Bold)
                     }

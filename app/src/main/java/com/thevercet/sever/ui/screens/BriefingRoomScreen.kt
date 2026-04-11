@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.thevercet.sever.data.local.DirectiveEntity
+import com.thevercet.sever.data.local.Directive
+import com.thevercet.sever.data.local.DirectiveStatus
+import com.thevercet.sever.data.local.ThreatLevel
+import com.thevercet.sever.data.local.DirectiveClass
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
 import kotlinx.coroutines.delay
@@ -33,6 +35,7 @@ import kotlinx.coroutines.delay
 fun BriefingRoomScreen(
     directiveId: Int,
     onNavigateBack: () -> Unit,
+    onNavigateToDailyReport: (Int) -> Unit,
     viewModel: DirectiveViewModel = hiltViewModel()
 ) {
     val directives by viewModel.allDirectives.collectAsStateWithLifecycle()
@@ -49,16 +52,25 @@ fun BriefingRoomScreen(
 
     BriefingRoomContent(
         directive = directive,
-        onNavigateBack = onNavigateBack
+        onNavigateBack = onNavigateBack,
+        onNavigateToDailyReport = { onNavigateToDailyReport(directiveId) }
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BriefingRoomContent(
-    directive: DirectiveEntity,
-    onNavigateBack: () -> Unit
+    directive: Directive,
+    onNavigateBack: () -> Unit,
+    onNavigateToDailyReport: () -> Unit = {}
 ) {
+    val statusColor = when (directive.status) {
+        DirectiveStatus.ACTIVE -> SeverAccent
+        DirectiveStatus.PENDING -> Color.Gray
+        DirectiveStatus.FAILED -> SeverWarning
+        DirectiveStatus.COMPLETED -> SeverAccent
+    }
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -68,11 +80,12 @@ fun BriefingRoomContent(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(SeverAccent)
+                                .background(statusColor)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val displayId = directive.id.toString().padStart(2, '0')
                         Text(
-                            "DIRECTIVE #${directive.id.toString().padStart(2, '0')}",
+                            "DIRECTIVE #$displayId",
                             fontFamily = JetbrainsMono,
                             fontSize = 12.sp,
                             color = Color.White,
@@ -90,26 +103,28 @@ fun BriefingRoomContent(
         },
         containerColor = SeverBackground,
         bottomBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
-                    .navigationBarsPadding()
-            ) {
-                Button(
-                    onClick = { /* Submit Report */ },
+            if (directive.status == DirectiveStatus.ACTIVE) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SeverAccent),
-                    shape = RoundedCornerShape(4.dp)
+                        .padding(24.dp)
+                        .navigationBarsPadding()
                 ) {
-                    Text(
-                        "SUBMIT REPORT",
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetbrainsMono
-                    )
+                    Button(
+                        onClick = onNavigateToDailyReport,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SeverAccent),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            "SUBMIT REPORT",
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetbrainsMono
+                        )
+                    }
                 }
             }
         }
@@ -128,17 +143,17 @@ fun BriefingRoomContent(
             Surface(
                 color = Color.Black.copy(alpha = 0.3f),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SeverAccent.copy(alpha = 0.3f))
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.3f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(SeverAccent))
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(statusColor))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        "STATUS: ${directive.status}",
-                        color = SeverAccent,
+                        "STATUS: ${directive.status.name}",
+                        color = statusColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = JetbrainsMono
@@ -158,10 +173,10 @@ fun BriefingRoomContent(
                 lineHeight = 38.sp
             )
 
-            if (directive.note.isNotBlank()) {
+            if (directive.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = directive.note,
+                    text = directive.description,
                     color = Color.Gray,
                     fontSize = 14.sp,
                     textAlign = TextAlign.Center
@@ -171,14 +186,15 @@ fun BriefingRoomContent(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Time Remaining Section
-            TimeRemainingDisplay(directive.deadlineDateTime)
+            TimeRemainingDisplay(directive, statusColor)
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // Streak Cards
+            val streakValue = if (directive.status == DirectiveStatus.PENDING) "0" else directive.currentDayStreak.toString()
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                StreakCard(label = "DAY STREAK", value = "12", modifier = Modifier.weight(1f))
-                StreakCard(label = "DAY STREAK", value = "12", modifier = Modifier.weight(1f))
+                StreakCard(label = "DAY STREAK", value = streakValue, statusColor = statusColor, modifier = Modifier.weight(1f))
+                StreakCard(label = "WEEK STREAK", value = directive.currentWeekStreak.toString(), statusColor = statusColor, modifier = Modifier.weight(1f))
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -204,7 +220,7 @@ fun BriefingRoomContent(
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                PerformanceGrid()
+                PerformanceGrid(directive.status, directive.performanceLog)
             }
             
             // Extra spacer to ensure content isn't hidden behind the floating button
@@ -214,7 +230,15 @@ fun BriefingRoomContent(
 }
 
 @Composable
-fun TimeRemainingDisplay(deadline: Long) {
+fun TimeRemainingDisplay(directive: Directive, statusColor: Color) {
+    val isPending = directive.status == DirectiveStatus.PENDING
+    val targetTime = if (isPending) {
+        directive.startTime
+    } else {
+        directive.deadline
+    }
+    val labelText = if (isPending) "COMMENCING IN" else "ENDS IN"
+
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
     
     LaunchedEffect(Unit) {
@@ -224,7 +248,7 @@ fun TimeRemainingDisplay(deadline: Long) {
         }
     }
 
-    val diff = (deadline - currentTime).coerceAtLeast(0)
+    val diff = (targetTime - currentTime).coerceAtLeast(0)
     val days = diff / (24 * 60 * 60 * 1000)
     val hours = (diff / (60 * 60 * 1000)) % 24
     val minutes = (diff / (60 * 1000)) % 60
@@ -234,7 +258,7 @@ fun TimeRemainingDisplay(deadline: Long) {
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .border(1.dp, SeverAccent.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+            .border(1.dp, statusColor.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
             .background(SeverSurface.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -243,7 +267,7 @@ fun TimeRemainingDisplay(deadline: Long) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "TIME REMAINING",
+                labelText,
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -251,28 +275,28 @@ fun TimeRemainingDisplay(deadline: Long) {
             )
             Spacer(modifier = Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TimeUnitText(days.toString().padStart(2, '0'), "D")
-                TimeUnitText(hours.toString().padStart(2, '0'), "H")
-                TimeUnitText(minutes.toString().padStart(2, '0'), "M")
-                TimeUnitText(seconds.toString().padStart(2, '0'), "S")
+                TimeUnitText(days.toString().padStart(2, '0'), "D", statusColor)
+                TimeUnitText(hours.toString().padStart(2, '0'), "H", statusColor)
+                TimeUnitText(minutes.toString().padStart(2, '0'), "M", statusColor)
+                TimeUnitText(seconds.toString().padStart(2, '0'), "S", statusColor)
             }
         }
     }
 }
 
 @Composable
-fun TimeUnitText(value: String, label: String) {
+fun TimeUnitText(value: String, label: String, color: Color) {
     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 8.dp)) {
         Text(
             text = value,
-            color = SeverAccent,
+            color = color,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetbrainsMono
         )
         Text(
             text = "$label''",
-            color = SeverAccent,
+            color = color,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = JetbrainsMono,
@@ -282,11 +306,11 @@ fun TimeUnitText(value: String, label: String) {
 }
 
 @Composable
-fun StreakCard(label: String, value: String, modifier: Modifier = Modifier) {
+fun StreakCard(label: String, value: String, statusColor: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .height(80.dp)
-            .border(1.dp, SeverAccent.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+            .border(1.dp, statusColor.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
             .background(SeverSurface.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center
     ) {
@@ -300,7 +324,7 @@ fun StreakCard(label: String, value: String, modifier: Modifier = Modifier) {
             )
             Text(
                 text = label,
-                color = SeverAccent,
+                color = statusColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = JetbrainsMono
@@ -310,16 +334,23 @@ fun StreakCard(label: String, value: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PerformanceGrid() {
-    val items = List(30) { index ->
-        when {
-            index < 18 -> "SUCCESS"
-            index == 18 -> "FAIL"
-            index < 22 -> "SUCCESS"
-            index == 22 -> "FAIL"
-            index < 26 -> "SUCCESS"
-            else -> "EMPTY"
+fun PerformanceGrid(status: DirectiveStatus, performanceLog: List<Boolean>) {
+    if (status == DirectiveStatus.PENDING) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .border(1.dp, Color.Gray.copy(alpha = 0.1f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "DATA UNAVAILABLE: DIRECTIVE NOT STARTED",
+                color = Color.Gray.copy(alpha = 0.5f),
+                fontFamily = JetbrainsMono,
+                fontSize = 10.sp
+            )
         }
+        return
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -328,25 +359,25 @@ fun PerformanceGrid() {
                 for (col in 0 until 7) {
                     val index = row * 7 + col
                     if (index < 30) {
-                        val status = items[index]
+                        val itemStatus = if (index < performanceLog.size) performanceLog[index] else null
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(
-                                    when (status) {
-                                        "SUCCESS" -> SeverAccent
-                                        "FAIL" -> SeverWarning.copy(alpha = 0.2f)
+                                    when (itemStatus) {
+                                        true -> SeverAccent
+                                        false -> SeverWarning.copy(alpha = 0.2f)
                                         else -> SeverSurface.copy(alpha = 0.5f)
                                     }
                                 )
                                 .then(
-                                    if (status == "FAIL") Modifier.border(1.dp, SeverWarning.copy(alpha = 0.5f), RoundedCornerShape(4.dp)) else Modifier
+                                    if (itemStatus == false) Modifier.border(1.dp, SeverWarning.copy(alpha = 0.5f), RoundedCornerShape(4.dp)) else Modifier
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (status == "FAIL") {
+                            if (itemStatus == false) {
                                 Icon(Icons.Default.Close, null, tint = SeverWarning, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -362,17 +393,16 @@ fun PerformanceGrid() {
 @Preview
 @Composable
 fun BriefingRoomPreview() {
-    val sample = DirectiveEntity(
+    val sample = Directive(
         id = 4,
         title = "Reading Protocol",
-        note = "Read 30 pages of non-fiction. No interruptions. Digital devices powered down.",
-        category = "Mental",
-        threatLevel = "IMPORTANT",
-        startImmediately = true,
-        startDateTime = System.currentTimeMillis(),
-        deadlineDateTime = System.currentTimeMillis() + 3600000 * 4 + 240000 + 4000,
-        status = "ACTIVE",
-        createdAt = System.currentTimeMillis()
+        description = "Read 30 pages of non-fiction. No interruptions. Digital devices powered down.",
+        directiveClass = DirectiveClass.COGNITIVE,
+        threatLevel = ThreatLevel.SEVERE,
+        createdAt = System.currentTimeMillis(),
+        startTime = System.currentTimeMillis(),
+        deadline = System.currentTimeMillis() + 3600000 * 4 + 240000 + 4000,
+        status = DirectiveStatus.ACTIVE
     )
     SeverTheme {
         BriefingRoomContent(directive = sample, onNavigateBack = {})

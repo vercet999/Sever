@@ -191,6 +191,17 @@ class MainActivity : FragmentActivity() {
                                 val directiveId = backStackEntry.arguments?.getInt("directiveId") ?: 0
                                 BriefingRoomScreen(
                                     directiveId = directiveId,
+                                    onNavigateBack = { navController.popBackStack() },
+                                    onNavigateToDailyReport = { id -> navController.navigate("daily_report/$id") }
+                                )
+                            }
+                            composable(
+                                "daily_report/{directiveId}",
+                                arguments = listOf(navArgument("directiveId") { type = NavType.IntType })
+                            ) { backStackEntry ->
+                                val directiveId = backStackEntry.arguments?.getInt("directiveId") ?: 0
+                                DailyReportScreen(
+                                    directiveId = directiveId,
                                     onNavigateBack = { navController.popBackStack() }
                                 )
                             }
@@ -199,7 +210,8 @@ class MainActivity : FragmentActivity() {
                         // Floating Navigation Island - persistent and stays on top
                         if (currentDestination?.route != "onboarding" && 
                             currentDestination?.route != "new_order" &&
-                            currentDestination?.route?.startsWith("briefing_room") != true) {
+                            currentDestination?.route?.startsWith("briefing_room") != true &&
+                            currentDestination?.route?.startsWith("daily_report") != true) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)

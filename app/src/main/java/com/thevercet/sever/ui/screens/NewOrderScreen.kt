@@ -1,10 +1,6 @@
 package com.thevercet.sever.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -35,19 +31,42 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.thevercet.sever.data.local.DirectiveClass
+import com.thevercet.sever.data.local.ThreatLevel
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NewOrderScreen(
     onNavigateBack: () -> Unit,
     viewModel: DirectiveViewModel = hiltViewModel()
 ) {
-    val currentCalendar = Calendar.getInstance()
+    // We delegate the UI and logic to NewOrderContent to avoid ViewModel instantiation issues in Previews.
+    NewOrderContent(
+        onNavigateBack = onNavigateBack,
+        onIssueDirective = { title, description, category, threatLevel, startImmediately, deadlineDateTime ->
+            viewModel.issueDirective(
+                title = title,
+                description = description,
+                category = category,
+                threatLevelStr = threatLevel,
+                startImmediately = startImmediately,
+                deadlineDateTime = deadlineDateTime
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun NewOrderContent(
+    onNavigateBack: () -> Unit,
+    onIssueDirective: (String, String, String, String, Boolean, Long) -> Unit
+) {
+    val currentCalendar = remember { Calendar.getInstance() }
     val curYear = currentCalendar.get(Calendar.YEAR)
     val monthList = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
     
@@ -81,12 +100,12 @@ fun NewOrderScreen(
     var selectedYear by remember { mutableStateOf(defaultYear) }
 
     val directiveClasses = listOf(
-        DirectiveClass("Physical", Icons.AutoMirrored.Filled.DirectionsRun, "IMPORTANT"),
-        DirectiveClass("Mental", Icons.Default.Psychology, "IMPORTANT"),
-        DirectiveClass("Professional", Icons.Default.Work, "SERIOUS"),
-        DirectiveClass("Financial", Icons.Default.Payments, "SERIOUS"),
-        DirectiveClass("Social", Icons.Default.Groups, "ROUTINE"),
-        DirectiveClass("Restriction", Icons.Default.Block, "SERIOUS")
+        DirectiveClassItem("Physical", Icons.AutoMirrored.Filled.DirectionsRun, "IMPORTANT"),
+        DirectiveClassItem("Mental", Icons.Default.Psychology, "IMPORTANT"),
+        DirectiveClassItem("Professional", Icons.Default.Work, "SERIOUS"),
+        DirectiveClassItem("Financial", Icons.Default.Payments, "SERIOUS"),
+        DirectiveClassItem("Social", Icons.Default.Groups, "ROUTINE"),
+        DirectiveClassItem("Restriction", Icons.Default.Block, "SERIOUS")
     )
 
     val consequences = when (threatLevel) {
@@ -173,6 +192,81 @@ fun NewOrderScreen(
                       
         "Deadline is set to $datePart"
     }
+
+    // --- COMPUTED START DATE LISTS (Next 6 Months Only) ---
+    val availableStartMonths = remember(curMonthStr) {
+        val idx = monthList.indexOf(curMonthStr)
+        (0..6).map { monthList[(idx + it) % 12] }
+    }
+    
+    val computedStartYear = remember(selectedStartMonth, curMonthStr) {
+        val curIdx = monthList.indexOf(curMonthStr)
+        val selIdx = monthList.indexOf(selectedStartMonth)
+        if (selIdx < curIdx) (curYear + 1).toString() else curYear.toString()
+    }
+
+    // AUTO-UPDATE DEADLINE TO 7 DAYS AFTER START DATE
+    LaunchedEffect(selectedStartMonth, selectedStartDay, computedStartYear, startImmediately) {
+        val startCal = Calendar.getInstance()
+        if (!startImmediately) {
+            val monthIdx = monthList.indexOf(selectedStartMonth).coerceAtLeast(0)
+            val dayInt = selectedStartDay.toIntOrNull() ?: 1
+            startCal.set(Calendar.YEAR, computedStartYear.toInt())
+            startCal.set(Calendar.MONTH, monthIdx)
+            startCal.set(Calendar.DAY_OF_MONTH, dayInt)
+        }
+        
+        startCal.add(Calendar.DAY_OF_YEAR, 7)
+        
+        selectedMonth = monthList[startCal.get(Calendar.MONTH)]
+        selectedDay = startCal.get(Calendar.DAY_OF_MONTH).toString()
+        selectedYear = startCal.get(Calendar.YEAR).toString()
+    }
+    
+    val startDaysInMonth = remember(selectedStartMonth, computedStartYear) {
+        Calendar.getInstance().apply {
+            set(Calendar.YEAR, computedStartYear.toInt())
+            set(Calendar.MONTH, monthList.indexOf(selectedStartMonth))
+        }.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+    
+    val availableStartDays = remember(selectedStartMonth, startDaysInMonth, curDayStr) {
+        val curDay = curDayStr.toInt()
+        if (selectedStartMonth == availableStartMonths.first()) {
+            (curDay..startDaysInMonth).map { it.toString() }
+        } else if (selectedStartMonth == availableStartMonths.last()) {
+            (1..minOf(curDay, startDaysInMonth)).map { it.toString() }
+        } else {
+            (1..startDaysInMonth).map { it.toString() }
+        }
+    }
+    
+    val availableStartTimes = remember(selectedStartMonth, selectedStartDay, curDayStr, curTimeStr, startDaysInMonth) {
+        val curDay = curDayStr.toInt()
+        val selDay = selectedStartDay.toIntOrNull() ?: 1
+        val curHour = curTimeStr.split(":")[0].toInt()
+        
+        if (selectedStartMonth == availableStartMonths.first() && selDay == curDay) {
+            (curHour..23).map { "${it.toString().padStart(2, '0')}:00" }
+        } else if (selectedStartMonth == availableStartMonths.last() && selDay == minOf(curDay, startDaysInMonth)) {
+            (0..curHour).map { "${it.toString().padStart(2, '0')}:00" }
+        } else {
+            (0..23).map { "${it.toString().padStart(2, '0')}:00" }
+        }
+    }
+
+    // --- COMPUTED DEADLINE LISTS ---
+    val deadlineDaysInMonth = remember(selectedMonth, selectedYear) {
+        Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear.toIntOrNull() ?: curYear)
+            set(Calendar.MONTH, monthList.indexOf(selectedMonth))
+        }.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+    val availableDeadlineDays = remember(deadlineDaysInMonth) {
+        (1..deadlineDaysInMonth).map { it.toString() }
+    }
+    val availableDeadlineMonths = monthList
+    val availableDeadlineYears = listOf(curYear.toString(), (curYear + 1).toString())
 
     Scaffold(
         topBar = {
@@ -274,22 +368,14 @@ fun NewOrderScreen(
                     AnimatedVisibility(visible = !startImmediately) {
                         Column {
                             Spacer(modifier = Modifier.height(16.dp))
-                            Text("START DATE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
+                            Text("START DATE & TIME", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
                             Spacer(modifier = Modifier.height(8.dp))
-                            val now = Calendar.getInstance()
-                            FunctionalDeadlinePicker(
-                                selectedMonth = selectedStartMonth,
-                                selectedDay = selectedStartDay,
-                                selectedValue = selectedStartTime,
-                                selectedYear = curYear.toString(),
-                                onMonthSelected = { selectedStartMonth = it },
-                                onDaySelected = { selectedStartDay = it },
-                                onValueSelected = { selectedStartTime = it },
-                                valueList = (0..23).map { "${it.toString().padStart(2, '0')}:00" },
-                                minMonthIdx = now.get(Calendar.MONTH),
-                                minDay = if (monthList.indexOf(selectedStartMonth) == now.get(Calendar.MONTH)) now.get(Calendar.DAY_OF_MONTH) else 1,
-                                minIdx = if (monthList.indexOf(selectedStartMonth) == now.get(Calendar.MONTH) && selectedStartDay.toIntOrNull() == now.get(Calendar.DAY_OF_MONTH)) now.get(Calendar.HOUR_OF_DAY) else 0,
-                                isInfinite = true
+                            
+                            TripleWheelPicker(
+                                items1 = availableStartMonths, selected1 = selectedStartMonth, onSelected1 = { selectedStartMonth = it },
+                                items2 = availableStartDays, selected2 = selectedStartDay, onSelected2 = { selectedStartDay = it },
+                                items3 = availableStartTimes, selected3 = selectedStartTime, onSelected3 = { selectedStartTime = it },
+                                isInfinite = false
                             )
                         }
                     }
@@ -297,15 +383,10 @@ fun NewOrderScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text("DEADLINE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
                     Spacer(modifier = Modifier.height(8.dp))
-                    FunctionalDeadlinePicker(
-                        selectedMonth = selectedMonth,
-                        selectedDay = selectedDay,
-                        selectedValue = selectedYear,
-                        selectedYear = selectedYear,
-                        onMonthSelected = { selectedMonth = it },
-                        onDaySelected = { selectedDay = it },
-                        onValueSelected = onYearSelected,
-                        valueList = listOf(curYear.toString(), (curYear + 1).toString()),
+                    TripleWheelPicker(
+                        items1 = availableDeadlineMonths, selected1 = selectedMonth, onSelected1 = { selectedMonth = it },
+                        items2 = availableDeadlineDays, selected2 = selectedDay, onSelected2 = { selectedDay = it },
+                        items3 = availableDeadlineYears, selected3 = selectedYear, onSelected3 = onYearSelected,
                         isInfinite = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -343,19 +424,15 @@ fun NewOrderScreen(
             item {
                 Button(
                     onClick = {
-                        val startDateTime = if (startImmediately) null else {
-                            getTimestamp(selectedStartMonth, selectedStartDay, curYear.toString(), selectedStartTime, monthList)
-                        }
                         val deadlineDateTime = getTimestamp(selectedMonth, selectedDay, selectedYear, null, monthList)
                         
-                        viewModel.issueDirective(
-                            title = title,
-                            note = note,
-                            category = selectedClass,
-                            threatLevel = threatLevel,
-                            startImmediately = startImmediately,
-                            startDateTime = startDateTime,
-                            deadlineDateTime = deadlineDateTime
+                        onIssueDirective(
+                            title,
+                            note,
+                            selectedClass,
+                            threatLevel,
+                            startImmediately,
+                            deadlineDateTime
                         )
                         onNavigateBack()
                     },
@@ -392,7 +469,7 @@ private fun getTimestamp(monthStr: String, dayStr: String, yearStr: String, time
     return cal.timeInMillis
 }
 
-data class DirectiveClass(val name: String, val icon: ImageVector, val suggestedThreat: String)
+data class DirectiveClassItem(val name: String, val icon: ImageVector, val suggestedThreat: String)
 
 @Composable
 private fun SectionHeader(title: String) {
@@ -468,32 +545,35 @@ private fun ConsequenceItem(text: String) {
 }
 
 @Composable
-fun FunctionalDeadlinePicker(selectedMonth: String, selectedDay: String, selectedValue: String, selectedYear: String, onMonthSelected: (String) -> Unit, onDaySelected: (String) -> Unit, onValueSelected: (String) -> Unit, valueList: List<String>, minMonthIdx: Int = 0, minDay: Int = 1, minIdx: Int = 0, isInfinite: Boolean = false) {
-    val months = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
-    
-    val daysInMonth = remember(selectedMonth, selectedYear) {
-        val cal = Calendar.getInstance()
-        val monthIdx = months.indexOf(selectedMonth)
-        val yearInt = selectedYear.toIntOrNull() ?: cal.get(Calendar.YEAR)
-        cal.set(Calendar.YEAR, yearInt)
-        cal.set(Calendar.MONTH, monthIdx)
-        cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+fun TripleWheelPicker(
+    items1: List<String>, selected1: String, onSelected1: (String) -> Unit,
+    items2: List<String>, selected2: String, onSelected2: (String) -> Unit,
+    items3: List<String>, selected3: String, onSelected3: (String) -> Unit,
+    isInfinite: Boolean = false
+) {
+    LaunchedEffect(items1) {
+        if (selected1 !in items1 && items1.isNotEmpty()) onSelected1(items1.first())
     }
-    
-    val days = (1..daysInMonth).map { it.toString() }
-    
-    LaunchedEffect(daysInMonth) {
-        val currentDayInt = selectedDay.toIntOrNull() ?: 1
-        if (currentDayInt > daysInMonth) {
-            onDaySelected(daysInMonth.toString())
+    LaunchedEffect(items2) {
+        if (selected2 !in items2 && items2.isNotEmpty()) {
+            val selInt = selected2.toIntOrNull()
+            val maxInt = items2.mapNotNull { it.toIntOrNull() }.maxOrNull()
+            if (selInt != null && maxInt != null && selInt > maxInt) {
+                onSelected2(maxInt.toString())
+            } else {
+                onSelected2(items2.first())
+            }
         }
+    }
+    LaunchedEffect(items3) {
+        if (selected3 !in items3 && items3.isNotEmpty()) onSelected3(items3.first())
     }
 
     Box(modifier = Modifier.fillMaxWidth().height(120.dp).background(SeverSurface, RoundedCornerShape(8.dp)).border(1.dp, Color.Gray.copy(alpha = 0.2f), RoundedCornerShape(8.dp))) {
         Row(modifier = Modifier.fillMaxSize()) {
-            WheelPicker(items = months, selectedValue = selectedMonth, modifier = Modifier.weight(1f), onItemSelected = onMonthSelected, minIndex = minMonthIdx, isInfinite = isInfinite)
-            WheelPicker(items = days, selectedValue = selectedDay, modifier = Modifier.weight(1f), onItemSelected = onDaySelected, minIndex = if (months.indexOf(selectedMonth) == minMonthIdx) minDay - 1 else 0, isInfinite = isInfinite)
-            WheelPicker(items = valueList, selectedValue = selectedValue, modifier = Modifier.weight(1f), onItemSelected = onValueSelected, minIndex = if (months.indexOf(selectedMonth) == minMonthIdx && (selectedDay.toIntOrNull() ?: 1) == minDay) minIdx else 0, isInfinite = isInfinite)
+            WheelPicker(items = items1, selectedValue = selected1, modifier = Modifier.weight(1f), onItemSelected = onSelected1, isInfinite = isInfinite)
+            WheelPicker(items = items2, selectedValue = selected2, modifier = Modifier.weight(1f), onItemSelected = onSelected2, isInfinite = isInfinite)
+            WheelPicker(items = items3, selectedValue = selected3, modifier = Modifier.weight(1f), onItemSelected = onSelected3, isInfinite = isInfinite)
         }
         Box(modifier = Modifier.fillMaxWidth().height(40.dp).align(Alignment.Center).background(SeverAccent.copy(alpha = 0.1f)).border(1.dp, SeverAccent.copy(alpha = 0.3f)))
     }
@@ -501,41 +581,57 @@ fun FunctionalDeadlinePicker(selectedMonth: String, selectedDay: String, selecte
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun WheelPicker(items: List<String>, selectedValue: String, modifier: Modifier = Modifier, onItemSelected: (String) -> Unit, minIndex: Int = 0, isInfinite: Boolean = false) {
+fun WheelPicker(
+    items: List<String>, 
+    selectedValue: String, 
+    modifier: Modifier = Modifier, 
+    onItemSelected: (String) -> Unit, 
+    isInfinite: Boolean = false
+) {
     val infiniteCount = 10000
-    val initialIndex = if (isInfinite) {
+    val targetIndex = items.indexOf(selectedValue).coerceAtLeast(0)
+    val initialIndex = if (isInfinite && items.isNotEmpty()) {
         val middle = (infiniteCount / 2)
-        middle - (middle % items.size) + items.indexOf(selectedValue).coerceAtLeast(minIndex)
+        val itemsSize = items.size.coerceAtLeast(1)
+        middle - (middle % itemsSize) + targetIndex
     } else {
-        items.indexOf(selectedValue).coerceAtLeast(minIndex)
+        targetIndex
     }
     
-    val pagerState = rememberPagerState(initialPage = initialIndex, pageCount = { if (isInfinite) infiniteCount else items.size })
+    val pagerState = rememberPagerState(initialPage = initialIndex, pageCount = { if (isInfinite && items.isNotEmpty()) infiniteCount else items.size })
     
-    LaunchedEffect(selectedValue) {
-        val currentIndex = pagerState.currentPage % items.size
-        val targetIndexInItems = items.indexOf(selectedValue).coerceAtLeast(minIndex)
-        if (currentIndex != targetIndexInItems) {
-            val delta = targetIndexInItems - currentIndex
-            pagerState.animateScrollToPage(pagerState.currentPage + delta)
+    LaunchedEffect(selectedValue, items) {
+        if (items.isNotEmpty()) {
+            val currentIndex = pagerState.currentPage % items.size
+            val targetIndexInItems = items.indexOf(selectedValue).coerceAtLeast(0)
+            if (currentIndex != targetIndexInItems) {
+                val delta = targetIndexInItems - currentIndex
+                pagerState.animateScrollToPage(pagerState.currentPage + delta)
+            }
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, minIndex) {
-        val currentIndex = pagerState.currentPage % items.size
-        if (currentIndex < minIndex) {
-            pagerState.scrollToPage(pagerState.currentPage + (minIndex - currentIndex))
+    LaunchedEffect(pagerState.currentPage, items) {
+        if (items.isNotEmpty()) {
+            onItemSelected(items[pagerState.currentPage % items.size])
         }
-        onItemSelected(items[pagerState.currentPage % items.size])
     }
 
     VerticalPager(state = pagerState, modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, pageSize = PageSize.Fixed(40.dp), contentPadding = PaddingValues(vertical = 40.dp)) { page ->
-        val itemIndex = page % items.size
-        val isSelected = (pagerState.currentPage % items.size) == itemIndex
-        val isDisabled = itemIndex < minIndex && !isInfinite
+        val itemIndex = if (items.isNotEmpty()) page % items.size else 0
+        val isSelected = if (items.isNotEmpty()) (pagerState.currentPage % items.size) == itemIndex else true
         
         Box(modifier = Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
-            Text(text = items[itemIndex], color = when { isSelected -> SeverAccent; isDisabled -> Color.DarkGray.copy(alpha = 0.3f); else -> Color.Gray.copy(alpha = 0.5f) }, fontSize = if (isSelected) 18.sp else 14.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, fontFamily = JetbrainsMono, textAlign = TextAlign.Center)
+            if (items.isNotEmpty()) {
+                Text(
+                    text = items[itemIndex], 
+                    color = if (isSelected) SeverAccent else Color.Gray.copy(alpha = 0.5f), 
+                    fontSize = if (isSelected) 18.sp else 14.sp, 
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, 
+                    fontFamily = JetbrainsMono, 
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -544,6 +640,9 @@ fun WheelPicker(items: List<String>, selectedValue: String, modifier: Modifier =
 @Composable
 fun NewOrderScreenPreview() {
     SeverTheme {
-        NewOrderScreen(onNavigateBack = {})
+        NewOrderContent(
+            onNavigateBack = {},
+            onIssueDirective = { _, _, _, _, _, _ -> }
+        )
     }
 }

@@ -1,9 +1,8 @@
 package com.thevercet.sever.ui.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,15 +28,20 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.thevercet.sever.data.local.DirectiveEntity
+import com.thevercet.sever.data.local.Directive
+import com.thevercet.sever.data.local.DirectiveStatus
+import com.thevercet.sever.data.local.ThreatLevel
+import com.thevercet.sever.data.local.DirectiveClass
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
+import kotlinx.coroutines.delay
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
@@ -54,43 +58,42 @@ fun DirectivesScreen(
         directives = directives,
         onNavigateToNewOrder = onNavigateToNewOrder,
         onNavigateToBriefing = onNavigateToBriefing,
-        onDeleteDirective = { viewModel.deleteDirective(it) }
+        onDeleteDirective = { id -> viewModel.deleteDirective(id) }
     )
 }
 
 @Composable
-fun DirectiveItem(directive: DirectiveEntity, modifier: Modifier = Modifier) {
+fun DirectiveItem(directive: Directive, modifier: Modifier = Modifier) {
     val statusColor = when (directive.status) {
-        "ACTIVE" -> SeverAccent
-        "PENDING" -> Color.Gray
-        "FAILED" -> SeverWarning
-        else -> Color.Gray
+        DirectiveStatus.ACTIVE -> SeverAccent
+        DirectiveStatus.PENDING -> Color.Gray
+        DirectiveStatus.FAILED -> SeverWarning
+        DirectiveStatus.COMPLETED -> SeverAccent
     }
 
-    val icon = when (directive.category) {
-        "Physical" -> Icons.AutoMirrored.Filled.DirectionsRun
-        "Mental" -> Icons.Default.Psychology
-        "Professional" -> Icons.Default.Work
-        "Financial" -> Icons.Default.Payments
-        "Social" -> Icons.Default.Groups
-        "Restriction" -> Icons.Default.Block
+    val icon = when (directive.directiveClass) {
+        DirectiveClass.KINETIC -> Icons.AutoMirrored.Filled.DirectionsRun
+        DirectiveClass.COGNITIVE -> Icons.Default.Psychology
+        DirectiveClass.PROTOCOL -> Icons.Default.Work
+        DirectiveClass.WELLNESS -> Icons.Default.LocalHospital
+        DirectiveClass.RESTRICTION -> Icons.Default.Block
         else -> Icons.AutoMirrored.Filled.Assignment
     }
 
     val currentTime = System.currentTimeMillis()
-    val startDateTime = directive.startDateTime ?: directive.createdAt
+    val startDateTime = directive.createdAt
     val isAfterStart = currentTime >= startDateTime
     
-    val timeLeft = (directive.deadlineDateTime - currentTime).coerceAtLeast(0)
-    val totalDuration = (directive.deadlineDateTime - startDateTime).coerceAtLeast(1)
+    val timeLeft = (directive.deadline - currentTime).coerceAtLeast(0)
+    val totalDuration = (directive.deadline - startDateTime).coerceAtLeast(1)
     
-    val progress = if (directive.status == "ACTIVE" || (directive.status == "PENDING" && isAfterStart)) {
+    val progress = if (directive.status == DirectiveStatus.ACTIVE || (directive.status == DirectiveStatus.PENDING && isAfterStart)) {
         (1f - (timeLeft.toFloat() / totalDuration.toFloat())).coerceIn(0f, 1f)
     } else 0f
 
     val (statusText, label) = when {
-        directive.status == "FAILED" -> "FAILURE" to "IMMINENT"
-        directive.status == "PENDING" && !isAfterStart -> {
+        directive.status == DirectiveStatus.FAILED -> "FAILURE" to "IMMINENT"
+        directive.status == DirectiveStatus.PENDING && !isAfterStart -> {
             val timeToStart = startDateTime - currentTime
             val daysToStart = TimeUnit.MILLISECONDS.toDays(timeToStart)
             "D-${daysToStart.toString().padStart(2, '0')}" to "T-MINUS"
@@ -154,7 +157,7 @@ fun DirectiveItem(directive: DirectiveEntity, modifier: Modifier = Modifier) {
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
-                            text = directive.category.uppercase(),
+                            text = directive.directiveClass.name.uppercase(),
                             color = Color.Gray,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -168,7 +171,7 @@ fun DirectiveItem(directive: DirectiveEntity, modifier: Modifier = Modifier) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = statusText,
-                        color = if (directive.status == "FAILED") SeverWarning else statusColor,
+                        color = if (directive.status == DirectiveStatus.FAILED) SeverWarning else statusColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         fontFamily = JetbrainsMono
@@ -193,7 +196,7 @@ fun DirectiveItem(directive: DirectiveEntity, modifier: Modifier = Modifier) {
             )
             
             // Bottom Progress Bar
-            if (directive.status == "ACTIVE" || (directive.status == "PENDING" && isAfterStart)) {
+            if (directive.status == DirectiveStatus.ACTIVE || (directive.status == DirectiveStatus.PENDING && isAfterStart)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress)
@@ -210,21 +213,39 @@ fun DirectiveItem(directive: DirectiveEntity, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DirectivesScreenContent(
-    directives: List<DirectiveEntity>,
+    directives: List<Directive>,
     onNavigateToNewOrder: () -> Unit,
     onNavigateToBriefing: (Int) -> Unit,
-    onDeleteDirective: (DirectiveEntity) -> Unit
+    onDeleteDirective: (Int) -> Unit
 ) {
-    var selectedFilter by remember { mutableStateOf<String?>(null) }
+    var selectedFilter by remember { mutableStateOf<DirectiveStatus?>(null) }
+    var pendingDeletionDirective by remember { mutableStateOf<Directive?>(null) }
+    
     val tabs = listOf(
-        "ACTIVE" to "ACTIVE",
-        "PENDING" to "PENDING",
-        "FAILED" to "FAILED"
+        "ACTIVE" to DirectiveStatus.ACTIVE,
+        "PENDING" to DirectiveStatus.PENDING,
+        "FAILED" to DirectiveStatus.FAILED
     )
 
-    val filteredDirectives = remember(directives, selectedFilter) {
-        if (selectedFilter == null) directives
+    val filteredDirectives = remember(directives, selectedFilter, pendingDeletionDirective) {
+        val baseList = if (selectedFilter == null) directives
         else directives.filter { it.status == selectedFilter }
+        
+        // Hide the directive that is about to be deleted from the main list
+        if (pendingDeletionDirective != null) {
+            baseList.filter { it.id != pendingDeletionDirective?.id }
+        } else {
+            baseList
+        }
+    }
+
+    // Effect to handle actual deletion after 5 seconds
+    LaunchedEffect(pendingDeletionDirective?.id) {
+        pendingDeletionDirective?.let { directive ->
+            delay(5000)
+            onDeleteDirective(directive.id)
+            pendingDeletionDirective = null
+        }
     }
 
     Scaffold(
@@ -263,9 +284,9 @@ fun DirectivesScreenContent(
                     tabs.forEach { (title, status) ->
                         val isSelected = selectedFilter == status
                         val tabColor = when(status) {
-                            "ACTIVE" -> SeverAccent
-                            "PENDING" -> Color.Gray
-                            "FAILED" -> SeverWarning
+                            DirectiveStatus.ACTIVE -> SeverAccent
+                            DirectiveStatus.PENDING -> Color.Gray
+                            DirectiveStatus.FAILED -> SeverWarning
                             else -> Color.Gray
                         }
                         
@@ -310,7 +331,11 @@ fun DirectivesScreenContent(
                 ) {
                     items(filteredDirectives, key = { it.id }) { directive ->
                         SwipeToRevealDelete(
-                            onDelete = { onDeleteDirective(directive) },
+                            onDelete = { 
+                                // Immediate commit of previous if any before starting new
+                                pendingDeletionDirective?.let { onDeleteDirective(it.id) }
+                                pendingDeletionDirective = directive 
+                            },
                             onClick = { onNavigateToBriefing(directive.id) }
                         ) {
                             DirectiveItem(directive = directive)
@@ -388,6 +413,100 @@ fun DirectivesScreenContent(
                     }
                 }
             }
+
+            // Undo Toast
+            AnimatedVisibility(
+                visible = pendingDeletionDirective != null,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 160.dp) // Positioned above the discipline score area
+                    .padding(horizontal = 16.dp)
+            ) {
+                pendingDeletionDirective?.let { directive ->
+                    UndoDeleteToast(
+                        directiveTitle = directive.title,
+                        onUndo = { pendingDeletionDirective = null },
+                        directiveId = directive.id
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UndoDeleteToast(
+    directiveTitle: String,
+    onUndo: () -> Unit,
+    directiveId: Int
+) {
+    val progress = remember { Animatable(1f) }
+    
+    LaunchedEffect(directiveId) {
+        progress.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 5000, easing = LinearEasing)
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp),
+        colors = CardDefaults.cardColors(containerColor = SeverSurface),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f))
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "DIRECTIVE DELETED",
+                        color = Color.Gray,
+                        fontFamily = JetbrainsMono,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = directiveTitle.uppercase(),
+                        color = Color.White,
+                        fontFamily = JetbrainsMono,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                
+                Text(
+                    text = "UNDO",
+                    color = SeverAccent,
+                    fontFamily = JetbrainsMono,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(2.dp))
+                        .clickable { onUndo() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            
+            // Linear Progress Loader at the bottom indicating the timer
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.value)
+                    .height(2.dp)
+                    .background(SeverAccent)
+                    .align(Alignment.BottomStart)
+            )
         }
     }
 }
@@ -444,27 +563,23 @@ fun SwipeToRevealDelete(
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             offsetX = (offsetX + dragAmount).coerceAtMost(0f)
-                            // Full swipe past 75% triggers delete
-                            if (screenWidth > 0 && -offsetX > screenWidth * 0.75f) {
-                                // Just visual for now, confirmation happens on end
-                            }
                         },
                         onDragEnd = {
                             if (screenWidth > 0) {
                                 when {
-                                    // State 3: Swipe past 75% threshold
+                                    // Swipe past 75% threshold triggers delete immediately
                                     -offsetX > screenWidth * 0.75f -> {
                                         offsetX = 0f
                                         lastSettledX = 0f
                                         onDelete()
                                     }
-                                    // State 3: Second swipe left while already revealed
+                                    // Second swipe left while already revealed
                                     lastSettledX < 0f && offsetX < lastSettledX - (20.dp.toPx()) -> {
                                         offsetX = 0f
                                         lastSettledX = 0f
                                         onDelete()
                                     }
-                                    // State 2: 20% Reveal threshold
+                                    // 20% Reveal threshold
                                     -offsetX > screenWidth * 0.2f -> {
                                         offsetX = -revealWidthPx
                                         lastSettledX = -revealWidthPx
@@ -497,38 +612,38 @@ fun SwipeToRevealDelete(
 @Composable
 fun DirectivesScreenPreview() {
     val sampleData = listOf(
-        DirectiveEntity(
+        Directive(
             id = 1,
             title = "Six Pack",
-            note = "",
-            category = "Physical",
-            threatLevel = "IMPORTANT",
-            startImmediately = true,
-            startDateTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2),
-            deadlineDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(5),
-            status = "ACTIVE"
+            description = "",
+            directiveClass = DirectiveClass.KINETIC,
+            threatLevel = ThreatLevel.SEVERE,
+            createdAt = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2),
+            startTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2),
+            deadline = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(5),
+            status = DirectiveStatus.ACTIVE
         ),
-        DirectiveEntity(
+        Directive(
             id = 2,
             title = "Deep Work",
-            note = "",
-            category = "Mental",
-            threatLevel = "IMPORTANT",
-            startImmediately = true,
-            startDateTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1),
-            deadlineDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
-            status = "ACTIVE"
+            description = "",
+            directiveClass = DirectiveClass.COGNITIVE,
+            threatLevel = ThreatLevel.SEVERE,
+            createdAt = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1),
+            startTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1),
+            deadline = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
+            status = DirectiveStatus.ACTIVE
         ),
-        DirectiveEntity(
+        Directive(
             id = 3,
             title = "5AM Wake Up",
-            note = "",
-            category = "Physical",
-            threatLevel = "ROUTINE",
-            startImmediately = false,
-            startDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
-            deadlineDateTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2),
-            status = "PENDING"
+            description = "",
+            directiveClass = DirectiveClass.KINETIC,
+            threatLevel = ThreatLevel.LOW,
+            createdAt = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
+            startTime = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1),
+            deadline = System.currentTimeMillis() + TimeUnit.DAYS.toMillis(2),
+            status = DirectiveStatus.PENDING
         )
     )
     SeverTheme {

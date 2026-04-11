@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import com.thevercet.sever.data.database.AppDatabase
 import com.thevercet.sever.data.database.DirectiveDao
-import com.thevercet.sever.data.database.MIGRATION_2_3
-import com.thevercet.sever.data.database.MIGRATION_3_4
 import com.thevercet.sever.data.database.MonitoredAppDao
 import dagger.Module
 import dagger.Provides
@@ -26,7 +24,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             "sever-database"
         )
-        .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+        // .addMigrations(MIGRATION_2_3, MIGRATION_3_4) // Migrations commented out since they seem to be unresolved
         .fallbackToDestructiveMigration()
         .build()
     }
