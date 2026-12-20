@@ -58,6 +58,12 @@ class SettingsRepository(
     private val _pendingScreenTimePenaltyMinutes = MutableStateFlow(prefs.getInt(KEY_PENDING_SCREEN_TIME_PENALTY_MINUTES, 0))
     val pendingScreenTimePenaltyMinutes = _pendingScreenTimePenaltyMinutes.asStateFlow()
 
+    private val _lastJudgeEvent = MutableStateFlow(readLastJudgeEvent())
+    val lastJudgeEvent = _lastJudgeEvent.asStateFlow()
+
+    private val _lastJudgeCycle = MutableStateFlow(prefs.getLong(KEY_LAST_JUDGE_CYCLE, 0L))
+    val lastJudgeCycle = _lastJudgeCycle.asStateFlow()
+
     private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
         when (key) {
             KEY_RESET_HOUR -> _resetHour.value = sharedPreferences.getInt(key, 0)
@@ -81,12 +87,16 @@ class SettingsRepository(
                 sharedPreferences.getLong(key, 0L)
             KEY_PENDING_SCREEN_TIME_PENALTY_MINUTES -> _pendingScreenTimePenaltyMinutes.value =
                 sharedPreferences.getInt(key, 0)
+            KEY_LAST_JUDGE_EVENT -> _lastJudgeEvent.value = readLastJudgeEvent()
+            KEY_LAST_JUDGE_CYCLE -> _lastJudgeCycle.value = sharedPreferences.getLong(key, 0L)
         }
     }
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(preferenceChangeListener)
     }
+
+    private fun readLastJudgeEvent(): String? = prefs.getString(KEY_LAST_JUDGE_EVENT, null)
 
     private fun readJudgementMode(): JudgementMode {
         val stored = prefs.getString(KEY_JUDGEMENT_MODE, JudgementMode.RUTHLESS.name)
@@ -215,6 +225,13 @@ class SettingsRepository(
         prefs.edit().putLong(KEY_PASSCODE_RESET_START, System.currentTimeMillis()).apply()
     }
 
+    fun recordJudgeEvent(signal: String, cycleDay: Long) {
+        prefs.edit()
+            .putString(KEY_LAST_JUDGE_EVENT, signal)
+            .putLong(KEY_LAST_JUDGE_CYCLE, cycleDay)
+            .apply()
+    }
+
     fun clearPasscodeResetCountdown() {
         prefs.edit().remove(KEY_PASSCODE_RESET_START).apply()
     }
@@ -240,6 +257,8 @@ class SettingsRepository(
         private const val KEY_OVERRIDE_BLOCKED_UNTIL = "override_blocked_until"
         private const val KEY_LOCKDOWN_UNTIL = "lockdown_until"
         private const val KEY_PENDING_SCREEN_TIME_PENALTY_MINUTES = "pending_screen_time_penalty_minutes"
+        private const val KEY_LAST_JUDGE_EVENT = "last_judge_event"
+        private const val KEY_LAST_JUDGE_CYCLE = "last_judge_cycle"
         const val DEFAULT_DAILY_CAP_MINUTES = 15
         const val DEFAULT_DISCIPLINE_SCORE = 50
         const val PASSCODE_RESET_DURATION_MS = 12 * 60 * 60 * 1000L // 12 hours

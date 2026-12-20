@@ -34,6 +34,7 @@ import com.thevercet.sever.ui.screens.*
 import com.thevercet.sever.ui.theme.SeverBackground
 import com.thevercet.sever.ui.theme.SeverTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -41,6 +42,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var judgeEventHandler: com.thevercet.sever.judge.engine.JudgeEventHandler
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,11 +101,21 @@ class MainActivity : FragmentActivity() {
                 } else {
                     val navController = rememberNavController()
                     var isAccessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled()) }
+                    val coroutineScope = rememberCoroutineScope()
 
                     DisposableEffect(lifecycleOwner) {
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_RESUME) {
-                                isAccessibilityEnabled = isAccessibilityServiceEnabled()
+                                val wasEnabled = isAccessibilityEnabled
+                                val nowEnabled = isAccessibilityServiceEnabled()
+                                isAccessibilityEnabled = nowEnabled
+                                if (wasEnabled && !nowEnabled) {
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            judgeEventHandler.onAccessibilityPermissionRevoked(System.currentTimeMillis())
+                                        }
+                                    }
+                                }
                             }
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)

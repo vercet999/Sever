@@ -8,26 +8,57 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -35,7 +66,20 @@ import com.thevercet.sever.domain.model.JudgementMode
 import com.thevercet.sever.ui.components.CustomTimePickerDialog
 import com.thevercet.sever.ui.components.DailyLimitDialog
 import com.thevercet.sever.ui.components.PasscodeDialog
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.components.SeverIconBadge
+import com.thevercet.sever.ui.components.SeverSectionLabel
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
+import com.thevercet.sever.ui.theme.SeverBorderSubtle
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverSurfaceElevated
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
+import com.thevercet.sever.ui.theme.SeverTheme
 import com.thevercet.sever.ui.viewmodel.SettingsUiState
 import com.thevercet.sever.ui.viewmodel.SettingsViewModel
 import java.util.Locale
@@ -53,7 +97,6 @@ fun SettingsScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var showDailyCapDialog by remember { mutableStateOf(false) }
     var pendingEnableAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val isInPreview = LocalInspectionMode.current
 
     val context = LocalContext.current
 
@@ -66,10 +109,10 @@ fun SettingsScreen(
         pendingEnableAction = null
     }
 
-    fun hasNotificationPermission(context: Context): Boolean {
+    fun hasNotificationPermission(ctx: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
-                context,
+                ctx,
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
         } else {
@@ -119,15 +162,11 @@ fun SettingsScreen(
                         super.onAuthenticationError(errorCode, errString)
                         viewModel.onBiometricVerificationFailed()
                     }
-
-                    override fun onAuthenticationFailed() {
-                        super.onAuthenticationFailed()
-                    }
                 })
 
                 val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                    .setTitle("Verify Identity")
-                    .setSubtitle("Confirm to enable Biometric Lock")
+                    .setTitle("Verify identity")
+                    .setSubtitle("Confirm to enable biometric lock")
                     .setNegativeButtonText("Cancel")
                     .build()
 
@@ -141,8 +180,8 @@ fun SettingsScreen(
     if (showTimePicker) {
         CustomTimePickerDialog(
             onDismissRequest = { showTimePicker = false },
-            onConfirm = {
-                    hour, minute -> viewModel.setResetTime(hour, minute)
+            onConfirm = { hour, minute ->
+                viewModel.setResetTime(hour, minute)
                 showTimePicker = false
             },
             initialHour = uiState.resetHour,
@@ -152,7 +191,7 @@ fun SettingsScreen(
 
     if (showDailyCapDialog) {
         DailyLimitDialog(
-            title = "DAILY USAGE CAP",
+            title = "Daily usage cap",
             currentLimitMinutes = uiState.defaultDailyCapMinutes,
             description = "Applied to all monitored apps and used as the default for new ones.",
             onDismiss = { showDailyCapDialog = false },
@@ -174,16 +213,16 @@ fun SettingsScreen(
 
     Scaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("SYSTEM CONFIGURATION", fontFamily = JetbrainsMono) },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SeverBackground,
-                        titleContentColor = Color.White
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = SeverTextPrimary
                     )
-                )
-                HorizontalDivider(color = SeverSurface, thickness = 1.dp)
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SeverBackground)
+            )
         },
         containerColor = SeverBackground
     ) { paddingValues ->
@@ -195,36 +234,24 @@ fun SettingsScreen(
             onJudgementModeChange = viewModel::setJudgementMode,
             onShowFailureOnWidgetsChange = viewModel::setShowFailureOnWidgets,
             onShowFailureNotificationsChange = { enabled ->
-                if (enabled) {
-                    runWithNotificationPermission { viewModel.setShowFailureNotifications(true) }
-                } else {
-                    viewModel.setShowFailureNotifications(false)
-                }
+                if (enabled) runWithNotificationPermission { viewModel.setShowFailureNotifications(true) }
+                else viewModel.setShowFailureNotifications(false)
             },
             onBiometricLockChange = viewModel::onBiometricLockToggled,
             onMonitoredAppsClick = onNavigateToMonitoredApps,
             onSeverancesClick = onNavigateToSeverances,
             onRealityChecksChange = { enabled ->
-                if (enabled) {
-                    runWithNotificationPermission { viewModel.setRealityChecks(true) }
-                } else {
-                    viewModel.setRealityChecks(false)
-                }
+                if (enabled) runWithNotificationPermission { viewModel.setRealityChecks(true) }
+                else viewModel.setRealityChecks(false)
             },
             onUsageWarningsChange = { enabled ->
-                if (enabled) {
-                    runWithNotificationPermission { viewModel.setUsageWarnings(true) }
-                } else {
-                    viewModel.setUsageWarnings(false)
-                }
+                if (enabled) runWithNotificationPermission { viewModel.setUsageWarnings(true) }
+                else viewModel.setUsageWarnings(false)
             },
             isNotificationEnabled = uiState.yearCountdownEnabled,
             onNotificationToggle = { enabled ->
-                if (enabled) {
-                    runWithNotificationPermission { viewModel.setYearCountdownEnabled(true) }
-                } else {
-                    viewModel.setYearCountdownEnabled(false)
-                }
+                if (enabled) runWithNotificationPermission { viewModel.setYearCountdownEnabled(true) }
+                else viewModel.setYearCountdownEnabled(false)
             }
         )
     }
@@ -247,81 +274,83 @@ fun SettingsScreenContent(
     isNotificationEnabled: Boolean,
     onNotificationToggle: (Boolean) -> Unit
 ) {
+    val hour = if (uiState.resetHour == 0) 12 else if (uiState.resetHour > 12) uiState.resetHour - 12 else uiState.resetHour
+    val amPm = if (uiState.resetHour < 12) "AM" else "PM"
+    val formattedTime = String.format(Locale.getDefault(), "%02d:%02d %s", hour, uiState.resetMinute, amPm)
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(paddingValues),
-        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            SettingsSectionHeader("// 01", "PROTOCOLS")
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-        item {
-            SettingsProtocolItem(
-                icon = Icons.Default.Timer,
-                title = "DAILY USAGE CAP",
-                value = formatLimitMinutes(uiState.defaultDailyCapMinutes),
-                onClick = onDailyCapClick
-            )
-            HorizontalDivider(color = SeverBackground)
-            val hour = if (uiState.resetHour == 0) 12 else if (uiState.resetHour > 12) uiState.resetHour - 12 else uiState.resetHour
-            val amPm = if (uiState.resetHour < 12) "AM" else "PM"
-            val formattedTime = String.format(Locale.getDefault(), "%02d:%02d %s", hour, uiState.resetMinute, amPm)
-            SettingsProtocolItem(
-                icon = Icons.Default.History,
-                title = "CYCLE RESET POINT",
-                value = formattedTime,
-                onClick = onCycleResetClick
-            )
-            HorizontalDivider(color = SeverBackground)
-            SettingsProtocolItem(
-                icon = Icons.Default.Apps,
-                title = "MONITORED APPS",
-                value = "›",
-                onClick = onMonitoredAppsClick
-            )
-            HorizontalDivider(color = SeverBackground)
-            SettingsProtocolItem(
-                icon = Icons.Default.LinkOff,
-                title = "SITE SEVERANCES",
-                value = "›",
-                onClick = onSeverancesClick
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        item {
-            SettingsSectionHeader("// 02", "DIRECTIVES")
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SeverSurface), shape = RoundedCornerShape(0.dp)) {
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    SettingsSegmentedButtonItem(
-                        title = "JUDGEMENT MODE",
-                        selected = uiState.judgementMode,
-                        onSelect = onJudgementModeChange
+            Column {
+                SeverSectionLabel(text = "Controls", modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                SettingsGroupCard {
+                    SettingsRowItem(
+                        icon = Icons.Default.Timer,
+                        title = "Daily usage cap",
+                        value = formatLimitMinutes(uiState.defaultDailyCapMinutes),
+                        onClick = onDailyCapClick
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "WARNING: This affects system messaging only. It does not change outcomes.",
-                        color = SeverWarning,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(start = 16.dp, bottom = 16.dp),
+                    SettingsDivider()
+                    SettingsRowItem(
+                        icon = Icons.Default.History,
+                        title = "Cycle reset time",
+                        value = formattedTime,
+                        onClick = onCycleResetClick
+                    )
+                    SettingsDivider()
+                    SettingsRowItem(
+                        icon = Icons.Default.Apps,
+                        title = "Monitored apps",
+                        showChevron = true,
+                        onClick = onMonitoredAppsClick
+                    )
+                    SettingsDivider()
+                    SettingsRowItem(
+                        icon = Icons.Default.LinkOff,
+                        title = "Site severances",
+                        showChevron = true,
+                        onClick = onSeverancesClick
+                    )
+                }
+            }
+        }
 
+        item {
+            Column {
+                SeverSectionLabel(text = "Directives", modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                SettingsGroupCard {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Judgement mode",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = SeverTextPrimary
                         )
-                    HorizontalDivider(color = SeverBackground)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Changes message tone only. Penalties remain identical.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SeverTextTertiary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        JudgementModeSegment(
+                            selected = uiState.judgementMode,
+                            onSelect = onJudgementModeChange
+                        )
+                    }
+                    SettingsDivider()
                     SettingsSwitchItem(
-                        title = "SHOW FAILURE ON WIDGETS",
+                        title = "Show failures on widgets",
                         checked = uiState.showFailureOnWidgets,
                         onCheckedChange = onShowFailureOnWidgetsChange
                     )
-                    HorizontalDivider(color = SeverBackground)
+                    SettingsDivider()
                     SettingsSwitchItem(
-                        title = "SHOW FAILURE NOTIFICATIONS",
+                        title = "Failure notifications",
                         checked = uiState.showFailureNotifications,
                         onCheckedChange = onShowFailureNotificationsChange
                     )
@@ -329,17 +358,12 @@ fun SettingsScreenContent(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
         item {
-            SettingsSectionHeader("// 03", "ARMOUR")
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SeverSurface), shape = RoundedCornerShape(12.dp)) {
-                Column(Modifier.padding(vertical = 8.dp)) {
+            Column {
+                SeverSectionLabel(text = "Security", modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                SettingsGroupCard {
                     SettingsSwitchItem(
-                        title = "BIOMETRIC LOCK",
+                        title = "Biometric lock",
                         checked = uiState.biometricLock,
                         onCheckedChange = onBiometricLockChange
                     )
@@ -347,126 +371,112 @@ fun SettingsScreenContent(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
         item {
-            SettingsSectionHeader("// 04", "SIGNALS")
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SeverSurface), shape = RoundedCornerShape(12.dp)) {
-                Column(Modifier.padding(vertical = 8.dp)) {
+            Column {
+                SeverSectionLabel(text = "Alerts", modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                SettingsGroupCard {
                     SettingsSwitchItem(
-                        title = "REALITY CHECKS",
+                        title = "Reality checks",
                         checked = uiState.realityChecks,
                         onCheckedChange = onRealityChecksChange
                     )
-                    HorizontalDivider(color = SeverBackground)
+                    SettingsDivider()
                     SettingsSwitchItem(
-                        title = "USAGE WARNINGS",
+                        title = "Usage warnings",
                         checked = uiState.usageWarnings,
                         onCheckedChange = onUsageWarningsChange
                     )
-                    HorizontalDivider(color = SeverBackground)
-                    NotificationToggleItem(isEnabled = isNotificationEnabled, onToggle = onNotificationToggle)
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        title = "Year countdown notification",
+                        checked = isNotificationEnabled,
+                        onCheckedChange = onNotificationToggle
+                    )
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(120.dp)) }
-
         item {
             Text(
-                "BUILD V1.0.0 // SEVER PROTOCOL",
-                color = Color.Gray,
-                fontSize = 12.sp,
+                text = "Sever v1.0.0",
+                style = MaterialTheme.typography.labelSmall,
+                color = SeverTextTertiary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
             )
         }
+
+        item { Spacer(modifier = Modifier.height(96.dp)) }
     }
 }
 
+@Composable
+private fun SettingsGroupCard(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = SeverSurface,
+        border = BorderStroke(1.dp, SeverBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column { content() }
+    }
+}
 
 @Composable
-private fun NotificationToggleItem(isEnabled: Boolean, onToggle: (Boolean) -> Unit) {
+private fun SettingsDivider() {
+    HorizontalDivider(
+        color = SeverBorderSubtle,
+        thickness = 1.dp,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
+}
+
+@Composable
+private fun SettingsRowItem(
+    icon: ImageVector,
+    title: String,
+    value: String? = null,
+    showChevron: Boolean = false,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
-            Text("YEAR COUNTDOWN", color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
-        }
-        Switch(
-            checked = isEnabled,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = SeverWarning,
-                uncheckedThumbColor = Color.LightGray,
-                uncheckedTrackColor = SeverBackground
-            )
+        SeverIconBadge(
+            icon = icon,
+            tint = SeverAccent,
+            containerColor = SeverAccentMuted,
+            size = 36.dp,
+            iconSize = 18.dp,
+            cornerRadius = 10.dp
         )
-    }
-}
-
-@Composable
-private fun SettingsSectionHeader(number: String, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(number, color = SeverWarning, fontFamily = JetbrainsMono, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(title, color = Color.White, fontFamily = JetbrainsMono, fontSize = 14.sp)
-    }
-}
-
-@Composable
-private fun SettingsProtocolItem(
-    title: String,
-    value: String,
-    onClick: () -> Unit,
-    icon: ImageVector
-) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = SeverSurface),
-        shape = RoundedCornerShape(0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.3f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = title, tint = Color.White)
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
-            Spacer(modifier = Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(value, color = Color.Gray, fontSize = 14.sp, fontFamily = JetbrainsMono)
-            }
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            color = SeverTextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        if (value != null) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                color = SeverTextSecondary
+            )
         }
-    }
-}
-
-
-private fun formatLimitMinutes(minutes: Int): String {
-    return when {
-        minutes < 60 -> "${minutes}m"
-        minutes % 60 == 0 -> "${minutes / 60}h"
-        else -> "${minutes / 60}h ${minutes % 60}m"
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = SeverTextTertiary
+            )
+        }
     }
 }
 
@@ -479,67 +489,80 @@ private fun SettingsSwitchItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+            color = SeverTextPrimary,
+            modifier = Modifier.weight(1f)
+        )
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = SeverWarning,
-                uncheckedThumbColor = Color.LightGray,
-                uncheckedTrackColor = SeverBackground
+                checkedThumbColor = SeverDark,
+                checkedTrackColor = SeverAccent,
+                uncheckedThumbColor = SeverTextSecondary,
+                uncheckedTrackColor = SeverSurfaceElevated,
+                uncheckedBorderColor = SeverBorder
             )
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSegmentedButtonItem(
-    title: String,
+private fun JudgementModeSegment(
     selected: JudgementMode,
     onSelect: (JudgementMode) -> Unit
 ) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-        Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
-        Spacer(modifier = Modifier.height(8.dp))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            JudgementMode.values().forEach { mode ->
-                SegmentedButton(
-                    shape = RoundedCornerShape(10),
-                    onClick = { onSelect(mode) },
-                    selected = selected == mode,
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = SeverWarning,
-                        activeContentColor = Color.White,
-                        inactiveContainerColor = SeverBackground,
-                        inactiveContentColor = Color.White,
-                        activeBorderColor = SeverWarning
-                    )
-                ) {
-                    Text(mode.name, fontFamily = JetbrainsMono)
-                }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SeverBackground)
+            .padding(4.dp)
+    ) {
+        JudgementMode.entries.forEach { mode ->
+            val isSelected = selected == mode
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (isSelected) SeverAccentMuted else Color.Transparent)
+                    .clickable { onSelect(mode) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (isSelected) SeverAccent else SeverTextSecondary
+                )
             }
         }
     }
 }
 
+private fun formatLimitMinutes(minutes: Int): String {
+    return when {
+        minutes < 60 -> "${minutes}m"
+        minutes % 60 == 0 -> "${minutes / 60}h"
+        else -> "${minutes / 60}h ${minutes % 60}m"
+    }
+}
 
 @Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun SettingsScreenPreview() {
     SeverTheme {
-        val previewState = SettingsUiState(
-            resetHour = 0,
-            resetMinute = 0
-        )
         SettingsScreenContent(
-            uiState = previewState,
+            uiState = SettingsUiState(resetHour = 4, resetMinute = 0),
             paddingValues = PaddingValues(0.dp),
             onCycleResetClick = {},
             onDailyCapClick = {},

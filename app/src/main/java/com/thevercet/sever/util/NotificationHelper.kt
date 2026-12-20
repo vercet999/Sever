@@ -160,26 +160,32 @@ object NotificationHelper {
         mode: JudgementMode,
         consequenceSummary: String
     ) {
-        val body = if (mode == JudgementMode.RUTHLESS) {
-            "Failure recorded. $consequenceSummary"
-        } else {
-            "This directive was not completed. $consequenceSummary"
-        }
+        val lead = com.thevercet.sever.domain.JudgeMessages.selectForSignal(
+            signal = com.thevercet.sever.domain.JudgeSignal.STREAK_BROKEN,
+            seed = directive.id.toLong() + DateUtils.localDayIndex(),
+            mode = mode
+        )
+        val body = if (consequenceSummary.isNotBlank()) "$lead $consequenceSummary" else lead
         notifyDirective(context, directive, "DIRECTIVE FAILED: ${directive.title.uppercase()}", body)
     }
 
     fun showDirectiveCompleted(context: Context, directive: Directive, mode: JudgementMode) {
-        val body = if (mode == JudgementMode.RUTHLESS) {
-            "You held the line. Directive closed."
-        } else {
-            "Directive complete. Well done."
-        }
+        val body = com.thevercet.sever.domain.JudgeMessages.selectForSignal(
+            signal = com.thevercet.sever.domain.JudgeSignal.STREAK_MAINTAINED,
+            seed = directive.id.toLong() + DateUtils.localDayIndex(),
+            mode = mode
+        )
         notifyDirective(context, directive, "DIRECTIVE COMPLETED: ${directive.title.uppercase()}", body)
     }
 
-    private fun notifyDirective(context: Context, directive: Directive, title: String, body: String) {
+    fun showJudgeVerdict(
+        context: Context,
+        notificationIdKey: String,
+        title: String,
+        body: String
+    ) {
         if (!canPostNotifications(context)) return
-        val notificationId = DIRECTIVE_NOTIFICATION_BASE + stableId("directive-${directive.id}")
+        val notificationId = DIRECTIVE_NOTIFICATION_BASE + stableId(notificationIdKey)
         val builder = NotificationCompat.Builder(context, DIRECTIVE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sever_logo)
             .setContentTitle(title)
@@ -190,6 +196,10 @@ object NotificationHelper {
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(notificationId, builder.build())
+    }
+
+    private fun notifyDirective(context: Context, directive: Directive, title: String, body: String) {
+        showJudgeVerdict(context, "directive-${directive.id}", title, body)
     }
 
     private fun canPostNotifications(context: Context): Boolean {

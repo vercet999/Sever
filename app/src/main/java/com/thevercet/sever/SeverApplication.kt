@@ -41,6 +41,9 @@ class SeverApplication : Application(), Configuration.Provider {
     lateinit var settingsRepository: SettingsRepository
 
     @Inject
+    lateinit var judgeEventHandler: com.thevercet.sever.judge.engine.JudgeEventHandler
+
+    @Inject
     lateinit var workManager: WorkManager
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -57,9 +60,23 @@ class SeverApplication : Application(), Configuration.Provider {
         observeYearCountdown()
         observeRealityChecks()
         observeWidgetSettings()
+        observeJudgeSettings()
         applicationScope.launch {
             runCatching { directiveScheduler.reconcileAll() }
             runCatching { severanceScheduler.reconcile() }
+        }
+    }
+
+    private fun observeJudgeSettings() {
+        applicationScope.launch {
+            settingsRepository.judgementMode.collect {
+                runCatching { judgeEventHandler.syncSettings() }
+            }
+        }
+        applicationScope.launch {
+            settingsRepository.showFailureNotifications.collect {
+                runCatching { judgeEventHandler.syncSettings() }
+            }
         }
     }
 

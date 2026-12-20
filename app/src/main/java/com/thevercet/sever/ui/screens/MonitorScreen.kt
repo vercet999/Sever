@@ -1,49 +1,77 @@
 package com.thevercet.sever.ui.screens
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Widgets
-import androidx.compose.material.icons.automirrored.filled.ListAlt
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,25 +81,34 @@ import coil.compose.AsyncImage
 import com.thevercet.sever.R
 import com.thevercet.sever.domain.model.AppInfo
 import com.thevercet.sever.ui.components.EmergencyOverrideDialog
-import com.thevercet.sever.ui.theme.JetbrainsMono
+import com.thevercet.sever.ui.components.SeverSectionLabel
+import com.thevercet.sever.ui.components.SeverStatusPill
 import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
 import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
 import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverSurfaceElevated
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
 import com.thevercet.sever.ui.theme.SeverTheme
 import com.thevercet.sever.ui.theme.SeverWarning
+import com.thevercet.sever.ui.theme.SeverWarningMuted
 import com.thevercet.sever.ui.viewmodel.AppState
 import com.thevercet.sever.ui.viewmodel.MonitorScreenState
 import com.thevercet.sever.ui.viewmodel.MonitorViewModel
 import com.thevercet.sever.ui.viewmodel.MonitoredApp
+import java.util.Calendar
 import java.util.Locale
 
 @Composable
 fun MonitorScreen(
     viewModel: MonitorViewModel = hiltViewModel(),
-    onNavigateToSettings: () -> Unit,
-    onNavigateToWidgets: () -> Unit,
-    onNavigateToBlocklist: () -> Unit,
-    onNavigateToDirectives: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNavigateToSettings: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNavigateToWidgets: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNavigateToBlocklist: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNavigateToDirectives: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showAppDrawer by remember { mutableStateOf(false) }
@@ -104,24 +141,28 @@ fun MonitorScreenContent(
     onShowEmergencyOverrideDialogChange: (Boolean) -> Unit,
     onConfirmOverride: (Set<MonitoredApp>) -> Unit
 ) {
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(SeverBackground)
+    ) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .blur(if (showAppDrawer || showEmergencyOverrideDialog) 8.dp else 0.dp),
+                .blur(if (showAppDrawer || showEmergencyOverrideDialog) 10.dp else 0.dp),
             topBar = { SeverTopAppBar() },
             containerColor = SeverBackground
         ) { paddingValues ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(paddingValues),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                item { Spacer(modifier = Modifier.height(24.dp)) }
                 item { YearProgress(daysRemaining = state.daysRemaining) }
-                item { Spacer(modifier = Modifier.height(32.dp)) }
+
                 item {
                     DailyAllocationRing(
                         totalUsage = state.totalUsage,
@@ -129,42 +170,55 @@ fun MonitorScreenContent(
                         onAddAppClick = { onShowAppDrawerChange(true) }
                     )
                 }
-                item { Spacer(modifier = Modifier.height(32.dp)) }
 
                 if (state.monitoredApps.isEmpty()) {
                     item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = SeverSurface,
+                            border = BorderStroke(1.dp, SeverBorder)
                         ) {
-                            Text("No apps being monitored yet", color = Color.Gray)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp, horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "No apps monitored yet",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = SeverTextPrimary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Add distracting apps to start enforcing daily screen-time limits.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SeverTextSecondary
+                                )
+                            }
                         }
                     }
                 } else {
-                    item { ActiveLimitsSection(onOverrideClick = {
-                        onShowEmergencyOverrideDialogChange(
-                            true
+                    item {
+                        ActiveLimitsSection(
+                            appCount = state.monitoredApps.size,
+                            onOverrideClick = { onShowEmergencyOverrideDialogChange(true) }
                         )
-                    })
                     }
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
-                    items(state.monitoredApps) { app ->
+                    items(state.monitoredApps, key = { it.packageName }) { app ->
                         AppStatusItem(app = app)
-                        Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
 
-                // Add padding at the bottom so content isn't covered by the floating island
-                item { Spacer(modifier = Modifier.height(140.dp)) }
+                item { Spacer(modifier = Modifier.height(104.dp)) }
             }
         }
 
         AnimatedVisibility(
             visible = showAppDrawer,
-            enter = fadeIn(animationSpec = tween(300)),
-            exit = fadeOut(animationSpec = tween(300))
+            enter = fadeIn(animationSpec = tween(220)),
+            exit = fadeOut(animationSpec = tween(180))
         ) {
             AppDrawer(
                 onDismiss = { onShowAppDrawerChange(false) },
@@ -175,8 +229,8 @@ fun MonitorScreenContent(
 
         AnimatedVisibility(
             visible = showEmergencyOverrideDialog,
-            enter = fadeIn(animationSpec = tween(300)),
-            exit = fadeOut(animationSpec = tween(300))
+            enter = fadeIn(animationSpec = tween(220)),
+            exit = fadeOut(animationSpec = tween(180))
         ) {
             val severedApps = state.monitoredApps.filter { it.state == AppState.SEVERED && !it.overrideUsed }
             EmergencyOverrideDialog(
@@ -190,7 +244,6 @@ fun MonitorScreenContent(
     }
 }
 
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SeverTopAppBar() {
@@ -201,25 +254,26 @@ fun SeverTopAppBar() {
                     painter = painterResource(id = R.drawable.sever_bold),
                     contentDescription = "Sever Logo",
                     colorFilter = ColorFilter.tint(SeverAccent),
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(22.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text("SEVER", color = Color.White, fontSize = 16.sp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Sever",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp
+                    ),
+                    color = SeverTextPrimary
+                )
             }
         },
         actions = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            SeverStatusPill(
+                label = "Active",
+                dotColor = SeverAccent,
+                containerColor = SeverAccentMuted,
                 modifier = Modifier.padding(end = 16.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(SeverAccent, CircleShape)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("ACTIVE MONITOR", fontSize = 12.sp, color = SeverAccent)
-            }
+            )
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = SeverBackground)
     )
@@ -227,30 +281,79 @@ fun SeverTopAppBar() {
 
 @Composable
 fun YearProgress(daysRemaining: Int) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("YEAR PROGRESS", fontSize = 16.sp, color = Color.Gray)
-        Spacer(modifier = Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = daysRemaining.toString(),
-                fontSize = 50.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = JetbrainsMono,
-                color = Color.White
+    val totalDays = remember {
+        val year = Calendar.getInstance().get(Calendar.YEAR)
+        if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 366 else 365
+    }
+    val elapsedFraction = ((totalDays - daysRemaining).toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = elapsedFraction,
+        animationSpec = tween(600),
+        label = "year_progress"
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = SeverSurface,
+        border = BorderStroke(1.dp, SeverBorder)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column {
+                    SeverSectionLabel(text = "Year remaining")
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${(elapsedFraction * 100).toInt()}% of year elapsed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SeverTextTertiary
+                    )
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = daysRemaining.toString(),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = SeverTextPrimary
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "days",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SeverTextSecondary,
+                        modifier = Modifier.padding(bottom = 5.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            LinearProgressIndicator(
+                progress = { animatedFraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape),
+                color = SeverAccent,
+                trackColor = SeverSurfaceElevated
             )
         }
-        Text(
-            text = "DAYS REMAINING",
-            fontSize = 14.sp,
-            color = Color.DarkGray
-        )
     }
 }
 
 @Composable
 fun DailyAllocationRing(totalUsage: Long, totalLimit: Long, onAddAppClick: () -> Unit) {
-    val progress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
+    val rawProgress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress,
+        animationSpec = spring(stiffness = Spring.StiffnessVeryLow),
+        label = "ring_progress"
+    )
     val remainingTime = if (totalLimit > totalUsage) totalLimit - totalUsage else 0L
+    val ringColor = if (rawProgress >= 0.9f) SeverWarning else SeverAccent
 
     fun formatTime(millis: Long): String {
         val totalSeconds = millis / 1000
@@ -259,95 +362,184 @@ fun DailyAllocationRing(totalUsage: Long, totalLimit: Long, onAddAppClick: () ->
         return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
     }
 
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
-        CircularProgressIndicator(
-            progress = progress,
-            modifier = Modifier.fillMaxSize(),
-            color = SeverAccent,
-            strokeWidth = 4.dp,
-            trackColor = SeverSurface
-        )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(236.dp)
+            .padding(vertical = 4.dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 10.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+
+            drawArc(
+                color = SeverSurfaceElevated,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            if (animatedProgress > 0f) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * animatedProgress,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = formatTime(remainingTime),
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = JetbrainsMono,
-                color = Color.White
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = 44.sp
+                ),
+                color = SeverTextPrimary
             )
-            Text("REMAINING", fontSize = 12.sp, color = Color.Gray)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = if (totalLimit > 0) "Remaining today" else "No active limits",
+                style = MaterialTheme.typography.bodySmall,
+                color = SeverTextSecondary
+            )
             Spacer(modifier = Modifier.height(16.dp))
-            Button(
+            FilledTonalButton(
                 onClick = onAddAppClick,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = SeverSurface)
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = SeverSurfaceElevated,
+                    contentColor = SeverTextPrimary
+                ),
+                border = BorderStroke(1.dp, SeverBorder)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = "Add App",
-                    tint = Color.White
+                    contentDescription = "Add app",
+                    modifier = Modifier.size(16.dp),
+                    tint = SeverAccent
                 )
-                Text("ADD APP", modifier = Modifier.padding(start = 4.dp), color = Color.White)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Add app",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
+                )
             }
         }
     }
 }
 
 @Composable
-fun ActiveLimitsSection(onOverrideClick: () -> Unit) {
+fun ActiveLimitsSection(
+    appCount: Int = 0,
+    onOverrideClick: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("ACTIVE LIMITS", fontWeight = FontWeight.Bold, color = Color.White)
-        OutlinedButton(
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SeverSectionLabel(text = "Active limits")
+            if (appCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = SeverSurfaceElevated,
+                    border = BorderStroke(1.dp, SeverBorder)
+                ) {
+                    Text(
+                        text = appCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = SeverTextSecondary,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+        Surface(
             onClick = onOverrideClick,
-            border = BorderStroke(1.dp, SeverWarning),
-            shape = RoundedCornerShape(4.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = SeverWarning)
+            shape = CircleShape,
+            color = SeverWarningMuted,
+            border = BorderStroke(1.dp, SeverWarning.copy(alpha = 0.25f))
         ) {
-            Icon(
-                Icons.Filled.Warning,
-                contentDescription = "Warning",
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("OVERRIDE", fontSize = 12.sp)
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = "Emergency override",
+                    tint = SeverWarning,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Override",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = SeverWarning
+                )
+            }
         }
     }
 }
 
 @Composable
 fun AppStatusItem(app: MonitoredApp) {
-    val timerColor = if (app.state == AppState.SEVERED) SeverWarning else Color.White
-    Card(
+    val isSevered = app.state == AppState.SEVERED
+    val statusColor = if (isSevered) SeverWarning else SeverAccent
+    val timerColor = if (isSevered) SeverWarning else SeverTextPrimary
+
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = SeverSurface)
+        shape = RoundedCornerShape(16.dp),
+        color = SeverSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSevered) SeverWarning.copy(alpha = 0.28f) else SeverBorder
+        )
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = app.icon,
-                contentDescription = "App Icon",
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.width(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SeverSurfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = app.icon,
+                    contentDescription = "App Icon",
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(app.name,
-                    fontWeight = FontWeight.Bold,
-                    color = if (app.state == AppState.ACTIVE) Color.White else SeverWarning,)
-                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = app.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SeverTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(7.dp))
                 LinearProgressIndicator(
-                    progress = app.progress,
-                    color = if (app.state == AppState.ACTIVE) SeverAccent else SeverWarning,
-                    trackColor = Color.DarkGray,
+                    progress = { app.progress.coerceIn(0f, 1f) },
+                    color = statusColor,
+                    trackColor = SeverSurfaceElevated,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
                 )
             }
@@ -355,21 +547,21 @@ fun AppStatusItem(app: MonitoredApp) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = app.remainingTime.substringBefore(" "),
-                    fontFamily = JetbrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = timerColor
                 )
                 Text(
-                    text = if (app.state == AppState.SEVERED) "SEVERED" else "LEFT",
-                    fontSize = 10.sp,
-                    color = timerColor
+                    text = if (isSevered) "Severed" else "left",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isSevered) SeverWarning else SeverTextTertiary
                 )
             }
         }
     }
 }
-
 
 @Composable
 fun SeverBottomNavBar(
@@ -380,7 +572,6 @@ fun SeverBottomNavBar(
     onNavigateToMonitor: () -> Unit,
     currentRoute: String? = "monitor"
 ) {
-    // Helper to check if a tab is selected based on route hierarchy
     fun isSelected(route: String): Boolean {
         val baseRoute = currentRoute?.substringBefore("/") ?: "monitor"
         return when (route) {
@@ -389,127 +580,55 @@ fun SeverBottomNavBar(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "glass_sheen")
-    val sheen by infiniteTransition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sheen_offset"
-    )
-    val shape = CircleShape
-
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 16.dp)
             .shadow(
-                elevation = 18.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.6f),
-                spotColor = SeverAccent.copy(alpha = 0.25f)
+                elevation = 24.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.7f),
+                spotColor = Color.Black.copy(alpha = 0.7f)
             )
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        SeverSurface.copy(alpha = 0.72f),
-                        SeverSurface.copy(alpha = 0.55f),
-                        Color.Black.copy(alpha = 0.35f)
-                    )
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.65f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.08f)
-                    )
-                ),
-                shape = shape
-            )
-            .drawBehind {
-                // Moving specular sheen that makes the bar feel like liquid glass.
-                val bandWidth = size.width * 0.28f
-                val centerX = size.width * sheen
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.16f),
-                            Color.White.copy(alpha = 0.03f),
-                            Color.Transparent
-                        ),
-                        start = Offset(centerX - bandWidth, 0f),
-                        end = Offset(centerX + bandWidth, size.height)
-                    )
-                )
-                // Crisp top-edge highlight.
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.55f),
-                            Color.Transparent
-                        ),
-                        startX = size.width * 0.08f,
-                        endX = size.width * 0.92f
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(size.width, 1.dp.toPx())
-                )
-            }
+            .clip(CircleShape)
+            .background(SeverSurface.copy(alpha = 0.96f))
+            .border(1.dp, SeverBorder, CircleShape)
+            .height(60.dp)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            NavIconButton(
-                icon = Icons.Filled.Widgets,
-                label = "WIDGETS",
-                isSelected = isSelected("widgets"),
-                onClick = onNavigateToWidgets
-            )
-            NavIconButton(
-                icon = Icons.AutoMirrored.Filled.ListAlt,
-                label = "DIRECTIVES",
-                isSelected = isSelected("directives"),
-                onClick = onNavigateToDirectives
-            )
-
-            // Center Sever Button (Monitor)
-            NavIconButton(
-                icon = null,
-                label = "SEVER",
-                isSelected = isSelected("monitor"),
-                onClick = onNavigateToMonitor,
-                isCenter = true
-            )
-
-            NavIconButton(
-                icon = Icons.Filled.LinkOff,
-                label = "BLOCKLIST",
-                isSelected = isSelected("blocklist"),
-                onClick = onNavigateToBlocklist
-            )
-            NavIconButton(
-                icon = Icons.Filled.Settings,
-                label = "SETTINGS",
-                isSelected = isSelected("settings"),
-                onClick = onNavigateToSettings
-            )
-        }
+        NavIconButton(
+            icon = Icons.AutoMirrored.Filled.ListAlt,
+            label = "Orders",
+            isSelected = isSelected("directives"),
+            onClick = onNavigateToDirectives
+        )
+        NavIconButton(
+            icon = Icons.Filled.Widgets,
+            label = "Widgets",
+            isSelected = isSelected("widgets"),
+            onClick = onNavigateToWidgets
+        )
+        NavIconButton(
+            icon = null,
+            label = "Monitor",
+            isSelected = isSelected("monitor"),
+            onClick = onNavigateToMonitor,
+            isCenter = true
+        )
+        NavIconButton(
+            icon = Icons.Filled.LinkOff,
+            label = "Blocklist",
+            isSelected = isSelected("blocklist"),
+            onClick = onNavigateToBlocklist
+        )
+        NavIconButton(
+            icon = Icons.Filled.Settings,
+            label = "Settings",
+            isSelected = isSelected("settings"),
+            onClick = onNavigateToSettings
+        )
     }
 }
 
@@ -522,52 +641,40 @@ fun NavIconButton(
     isCenter: Boolean = false
 ) {
     val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) SeverAccent else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "bg_color"
+        targetValue = if (isSelected) SeverAccentMuted else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "nav_bg"
     )
-    val selection by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "selection"
+    val contentColor by animateColorAsState(
+        targetValue = if (isSelected) SeverAccent else SeverTextSecondary,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "nav_tint"
     )
 
     Box(
         modifier = Modifier
-            .height(45.dp)
+            .height(44.dp)
             .clip(CircleShape)
             .background(backgroundColor)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.08f + 0.26f * selection),
-                        Color.White.copy(alpha = 0.02f),
-                        Color.Black.copy(alpha = 0.08f)
-                    )
-                )
+            .then(
+                if (isSelected) {
+                    Modifier.border(1.dp, SeverAccent.copy(alpha = 0.25f), CircleShape)
+                } else {
+                    Modifier
+                }
             )
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.25f + 0.25f * selection),
-                        Color.White.copy(alpha = 0.04f),
-                        Color.White.copy(alpha = 0.10f)
-                    )
-                ),
-                shape = CircleShape
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
             )
-            .clickable { onClick() }
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessLow
+                    stiffness = Spring.StiffnessMediumLow
                 )
             )
-            .padding(horizontal = if (isSelected) 16.dp else 8.dp),
+            .padding(horizontal = if (isSelected) 14.dp else 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -575,30 +682,29 @@ fun NavIconButton(
                 Image(
                     painter = painterResource(id = R.drawable.sever_bold),
                     contentDescription = label,
-                    colorFilter = ColorFilter.tint(if (isSelected) Color.Black else Color.Gray),
-                    modifier = Modifier.size(24.dp)
+                    colorFilter = ColorFilter.tint(contentColor),
+                    modifier = Modifier.size(21.dp)
                 )
             } else if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (isSelected) Color.Black else Color.Gray,
-                    modifier = Modifier.size(24.dp)
+                    tint = contentColor,
+                    modifier = Modifier.size(21.dp)
                 )
             }
-            
+
             AnimatedVisibility(
                 visible = isSelected,
                 enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = label,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = contentColor,
                         maxLines = 1
                     )
                 }
@@ -607,7 +713,31 @@ fun NavIconButton(
     }
 }
 
-@Preview(showBackground = true, name = "Empty State")
+@Preview(showBackground = true, name = "Monitor (Populated)")
+@Composable
+fun PreviewMonitorScreenPopulated() {
+    SeverTheme {
+        MonitorScreenContent(
+            state = MonitorScreenState(
+                daysRemaining = 214,
+                totalUsage = 9 * 60_000L,
+                totalLimit = 15 * 60_000L,
+                monitoredApps = listOf(
+                    MonitoredApp("Instagram", "com.instagram.android", null, "06:00 left", 0.6f, AppState.ACTIVE),
+                    MonitoredApp("YouTube", "com.google.android.youtube", null, "00:00 SEVERED", 1f, AppState.SEVERED)
+                )
+            ),
+            showAppDrawer = false,
+            onShowAppDrawerChange = {},
+            onConfirmAppSelection = {},
+            showEmergencyOverrideDialog = false,
+            onShowEmergencyOverrideDialogChange = {},
+            onConfirmOverride = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Monitor (Empty)")
 @Composable
 fun PreviewMonitorScreenEmpty() {
     SeverTheme {
@@ -627,7 +757,6 @@ fun PreviewMonitorScreenEmpty() {
     }
 }
 
-// Example of how to preview it solo
 @Preview
 @Composable
 fun PreviewNavIslandSolo() {

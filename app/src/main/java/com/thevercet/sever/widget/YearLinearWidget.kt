@@ -1,32 +1,35 @@
 package com.thevercet.sever.widget
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.ImageProvider
 import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
-import androidx.glance.layout.*
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.thevercet.sever.R
-import com.thevercet.sever.ui.theme.SeverAccent
-import java.util.Calendar
 
 class YearLinearWidget : GlanceAppWidget() {
 
@@ -38,14 +41,8 @@ class YearLinearWidget : GlanceAppWidget() {
 
     @Composable
     fun YearLinearWidgetContent() {
-        val calendar = Calendar.getInstance()
-        val year = calendar.get(Calendar.YEAR)
-        val daysInYear = if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 366 else 365
-        val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
-        val daysRemaining = daysInYear - dayOfYear
-        val progress = dayOfYear.toFloat() / daysInYear.toFloat()
-
-        val progressBitmap = createVerticalProgressBitmap(progress)
+        val year = WidgetStyle.yearStats()
+        val barBitmap = WidgetStyle.createVerticalBarBitmap(year.elapsedFraction)
 
         Box(
             modifier = GlanceModifier
@@ -53,94 +50,70 @@ class YearLinearWidget : GlanceAppWidget() {
                 .background(ImageProvider(R.drawable.widget_background))
         ) {
             Row(
-                modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Column(
                     modifier = GlanceModifier.defaultWeight(),
-                    horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
+                    horizontalAlignment = Alignment.Horizontal.Start,
                     verticalAlignment = Alignment.Vertical.CenterVertically
                 ) {
                     Text(
-                        text = "YEAR PROGRESS",
+                        text = "Year left",
                         style = TextStyle(
-                            color = ColorProvider(day = Color.Gray, night = Color.Gray),
-                            fontSize = 10.sp
+                            color = WidgetStyle.textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     )
-                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    Spacer(modifier = GlanceModifier.height(4.dp))
                     Text(
-                        text = "$daysRemaining",
+                        text = "${year.daysRemaining}",
                         style = TextStyle(
-                            color = ColorProvider(day = Color.White, night = Color.White),
-                            fontSize = 48.sp,
+                            color = WidgetStyle.textPrimary,
+                            fontSize = 44.sp,
                             fontWeight = FontWeight.Bold
                         )
                     )
-                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    Spacer(modifier = GlanceModifier.height(2.dp))
                     Text(
-                        text = "DAYS REMAINING",
+                        text = "${year.elapsedPercent}% elapsed",
                         style = TextStyle(
-                            color = ColorProvider(day = Color.Gray, night = Color.Gray),
-                            fontSize = 10.sp
+                            color = WidgetStyle.textTertiary,
+                            fontSize = 11.sp
                         )
                     )
                 }
 
                 Spacer(modifier = GlanceModifier.width(12.dp))
 
-                // Vertical Progress Bar (Bitmap-based for consistency)
                 Image(
-                    provider = ImageProvider(progressBitmap),
-                    contentDescription = "Year Progress Bar",
-                    modifier = GlanceModifier.width(12.dp).fillMaxHeight()
+                    provider = ImageProvider(barBitmap),
+                    contentDescription = "Year progress bar",
+                    modifier = GlanceModifier
+                        .width(10.dp)
+                        .fillMaxHeight()
                 )
             }
 
-            // Manual Refresh Logo
-            Column(
-                modifier = GlanceModifier.fillMaxSize(),
-                horizontalAlignment = Alignment.Horizontal.End,
-                verticalAlignment = Alignment.Vertical.Top
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                contentAlignment = Alignment.TopEnd
             ) {
                 Image(
                     provider = ImageProvider(R.drawable.sever_bold),
                     contentDescription = "Refresh",
                     modifier = GlanceModifier
-                        .padding(8.dp)
-                        .size(18.dp)
+                        .size(16.dp)
                         .clickable(actionRunCallback<RefreshAction>()),
-                    colorFilter = androidx.glance.ColorFilter.tint(ColorProvider(day = SeverAccent, night = SeverAccent))
+                    colorFilter = ColorFilter.tint(WidgetStyle.accent)
                 )
             }
         }
-    }
-
-    private fun createVerticalProgressBitmap(progress: Float): Bitmap {
-        val width = 40
-        val height = 400
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val cornerRadius = 20f
-
-        // Background track
-        val paintTrack = Paint().apply {
-            color = android.graphics.Color.parseColor("#333333")
-            isAntiAlias = true
-        }
-        val rectTrack = RectF(0f, 0f, width.toFloat(), height.toFloat())
-        canvas.drawRoundRect(rectTrack, cornerRadius, cornerRadius, paintTrack)
-
-        // Progress fill (bottom to top)
-        val paintProgress = Paint().apply {
-            color = 0xFF32CD32.toInt()
-            isAntiAlias = true
-        }
-        val progressHeight = height * progress
-        val rectProgress = RectF(0f, height - progressHeight, width.toFloat(), height.toFloat())
-        canvas.drawRoundRect(rectProgress, cornerRadius, cornerRadius, paintProgress)
-
-        return bitmap
     }
 }
 

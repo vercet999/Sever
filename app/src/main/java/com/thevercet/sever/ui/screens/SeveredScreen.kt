@@ -1,28 +1,54 @@
 package com.thevercet.sever.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.thevercet.sever.R
-import com.thevercet.sever.ui.theme.JetbrainsMono
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
 import com.thevercet.sever.ui.theme.SeverTheme
 import com.thevercet.sever.ui.theme.SeverWarning
+import com.thevercet.sever.ui.theme.SeverWarningMuted
 
 @Composable
 fun SeveredScreen(
@@ -35,130 +61,141 @@ fun SeveredScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
-        contentAlignment = Alignment.Center
+            .background(SeverBackground)
+            .navigationBarsPadding()
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxHeight()
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 28.dp)
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            Image(
-                painter = painterResource(id = R.drawable.sever_bold),
-                contentDescription = "Sever Logo",
-                colorFilter = ColorFilter.tint(SeverWarning),
-                modifier = Modifier.size(120.dp)
+
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .clip(CircleShape)
+                    .background(SeverWarningMuted)
+                    .border(1.dp, SeverWarning.copy(alpha = 0.35f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.sever_bold),
+                    contentDescription = "Sever Logo",
+                    colorFilter = ColorFilter.tint(SeverWarning),
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Text(
+                text = "Limit reached",
+                style = MaterialTheme.typography.displayMedium,
+                color = SeverTextPrimary,
+                textAlign = TextAlign.Center
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Access is paused until the next daily reset.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SeverTextSecondary,
+                textAlign = TextAlign.Center
+            )
+
             Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                "LIMIT",
-                color = Color.White,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "REACHED.",
-                color = Color.White,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                "SEVERED UNTIL TOMORROW",
-                color = Color.Gray,
-                fontSize = 16.sp
-            )
-            Spacer(modifier = Modifier.height(32.dp))
-            Card(
-                shape = RoundedCornerShape(50),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A))
+
+            Surface(
+                shape = CircleShape,
+                color = SeverSurface,
+                border = BorderStroke(1.dp, SeverBorder)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Lock,
-                        contentDescription = "Lock",
-                        tint = Color.Gray,
-                        modifier = Modifier.size(16.dp)
+                        contentDescription = null,
+                        tint = SeverWarning,
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        "Unlocks in $remainingTime",
-                        color = Color.Gray,
-                        fontFamily = JetbrainsMono
+                        text = "Unlocks in $remainingTime",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        color = SeverTextPrimary
                     )
                 }
             }
+
             Spacer(modifier = Modifier.weight(1f))
+
             if (!overrideUsed && !overrideBlocked) {
                 Button(
                     onClick = onOverride,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 32.dp, end = 32.dp, bottom = 12.dp)
-                        .height(60.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SeverWarning,
-                        contentColor = Color.Black
+                        contentColor = SeverDark
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Timer,
-                        contentDescription = "Override"
-                    )
+                    Icon(Icons.Filled.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Override (5 mins)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Emergency override (5m)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
-            } else if (overrideBlocked) {
-                Text(
-                    "Emergency override disabled by directive consequence",
-                    color = SeverWarning,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(bottom = 12.dp)
-                )
             } else {
                 Text(
-                    "One-time override already used today",
-                    color = Color.Gray,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    text = if (overrideBlocked) {
+                        "Emergency override is disabled by an active consequence."
+                    } else {
+                        "Daily override has already been used."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (overrideBlocked) SeverWarning else SeverTextTertiary,
+                    textAlign = TextAlign.Center
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             Button(
                 onClick = onCloseApp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 32.dp, end = 32.dp, bottom = 32.dp)
-                    .height(60.dp),
-                shape = RoundedCornerShape(12.dp),
+                    .height(54.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF1A1A1A),
-                    contentColor = Color.White
-                )
+                    containerColor = SeverSurface,
+                    contentColor = SeverTextPrimary
+                ),
+                border = BorderStroke(1.dp, SeverBorder)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.PowerSettingsNew,
-                    contentDescription = "Close App"
-                )
+                Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Close App", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Close app",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF000000)
+@Preview(showBackground = true)
 @Composable
 fun SeveredScreenPreview() {
     SeverTheme {
-        SeveredScreen(
-            remainingTime = "08:42:15",
-            onCloseApp = {},
-            onOverride = {}
-        )
+        SeveredScreen(remainingTime = "08:42:15", onCloseApp = {}, onOverride = {})
     }
 }

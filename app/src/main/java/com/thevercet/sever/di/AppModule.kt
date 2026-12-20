@@ -2,6 +2,7 @@ package com.thevercet.sever.di
 
 import android.content.Context
 import androidx.work.WorkManager
+import com.thevercet.sever.data.database.DailyReportDao
 import com.thevercet.sever.data.database.DirectiveDao
 import com.thevercet.sever.data.repository.DirectiveRepository
 import com.thevercet.sever.data.repository.SettingsRepository
@@ -24,8 +25,11 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideDirectiveRepository(directiveDao: DirectiveDao): DirectiveRepository {
-        return DirectiveRepository(directiveDao)
+    fun provideDirectiveRepository(
+        directiveDao: DirectiveDao,
+        dailyReportDao: DailyReportDao
+    ): DirectiveRepository {
+        return DirectiveRepository(directiveDao, dailyReportDao)
     }
 
     @Provides

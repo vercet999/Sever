@@ -6,27 +6,60 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +67,22 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.thevercet.sever.data.local.SiteSeverance
 import com.thevercet.sever.service.SeverVpnService
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.components.SeverIconBadge
+import com.thevercet.sever.ui.components.SeverSectionLabel
+import com.thevercet.sever.ui.components.SeverStatusPill
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverSurfaceElevated
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
+import com.thevercet.sever.ui.theme.SeverTheme
+import com.thevercet.sever.ui.theme.SeverWarning
+import com.thevercet.sever.ui.theme.SeverWarningMuted
 import com.thevercet.sever.ui.viewmodel.SeveranceViewModel
 import com.thevercet.sever.util.DomainUtils
 import kotlinx.coroutines.delay
@@ -149,30 +197,28 @@ fun BlocklistContent(
         AlertDialog(
             onDismissRequest = { showHelpDialog = false },
             containerColor = SeverSurface,
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    "SITE SEVERANCE",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetbrainsMono
+                    text = "Site severance",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SeverTextPrimary
                 )
             },
             text = {
                 Text(
-                    "Site severance blocks a domain and its subdomains by running a local DNS filter through Android's VPN service. The filter runs on this device; Sever does not route your traffic to a remote server.\n\n" +
-                        "• Enter a domain like instagram.com. Full URLs are normalized automatically.\n" +
+                    "Blocks a domain and its subdomains locally via Android's VPN service. Sever does not route your traffic to a remote server.\n\n" +
+                        "• Enter a domain like instagram.com — full URLs are normalized automatically.\n" +
                         "• Choose a lock duration and confirm. Android may ask you to allow a VPN connection.\n" +
-                        "• Severances are saved and survive app restarts. While any severance is active, the filter keeps running; if Android disconnects it, reactivate it from this screen.\n" +
-                        "• Severances stay active until their countdown expires, but you can remove one early from Settings → Site Severances. Adding the same domain again extends its timer.\n" +
-                        "• Blocking is DNS-based. Apps using private DNS, DNS-over-HTTPS/TLS, or hardcoded IP addresses may bypass it, and disabling the VPN disables blocking.",
-                    color = Color.Gray,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                        "• Severances persist across restarts. You can remove one early from Settings → Site severances.\n" +
+                        "• Apps using private DNS, DoH/DoT, or hardcoded IPs may bypass DNS filtering.",
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    color = SeverTextSecondary
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showHelpDialog = false }) {
-                    Text("GOT IT", color = SeverAccent, fontWeight = FontWeight.Bold)
+                    Text("Got it", color = SeverAccent, style = MaterialTheme.typography.labelLarge)
                 }
             }
         )
@@ -200,22 +246,21 @@ fun BlocklistContent(
             TopAppBar(
                 title = {
                     Text(
-                        "SITE SEVERANCE",
-                        fontFamily = JetbrainsMono,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        letterSpacing = 2.sp
+                        text = "Blocklist",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = SeverTextPrimary
                     )
                 },
                 actions = {
                     IconButton(onClick = { showHelpDialog = true }) {
-                        Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "Help", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Outlined.HelpOutline,
+                            contentDescription = "Help",
+                            tint = SeverTextSecondary
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = SeverBackground,
-                    titleContentColor = Color.White
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SeverBackground)
             )
         },
         containerColor = SeverBackground
@@ -223,23 +268,14 @@ fun BlocklistContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(paddingValues),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            item { Spacer(modifier = Modifier.height(8.dp)) }
-
-            // Target Domain Section
             item {
                 Column {
-                    Text(
-                        "TARGET DOMAIN",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = JetbrainsMono
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    SeverSectionLabel(text = "Target domain")
+                    Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = domainInput,
                         onValueChange = {
@@ -247,100 +283,88 @@ fun BlocklistContent(
                             validationError = null
                             onDismissError()
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SeverSurface, RoundedCornerShape(8.dp)),
+                        modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                "Enter Domain (e.g. Instagram.com)",
-                                color = Color.Gray,
-                                fontSize = 14.sp
+                                text = "e.g. instagram.com",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SeverTextTertiary
                             )
                         },
                         trailingIcon = {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = Color.Gray)
+                            Icon(Icons.Default.Link, contentDescription = null, tint = SeverTextTertiary)
                         },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = SeverTextPrimary),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = SeverAccent.copy(alpha = 0.5f),
-                            unfocusedBorderColor = Color.Transparent,
-                            cursorColor = SeverAccent
+                            focusedContainerColor = SeverSurface,
+                            unfocusedContainerColor = SeverSurface,
+                            focusedBorderColor = SeverAccent.copy(alpha = 0.6f),
+                            unfocusedBorderColor = SeverBorder,
+                            cursorColor = SeverAccent,
+                            focusedTextColor = SeverTextPrimary,
+                            unfocusedTextColor = SeverTextPrimary
                         ),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(14.dp),
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    if (displayError != null) {
-                        Text(
-                            displayError,
-                            color = SeverWarning,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Text(
-                            "Enter a domain like instagram.com. Subdomains are blocked too.",
-                            color = Color.Gray,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Text(
+                        text = displayError ?: "Subdomains are blocked automatically.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (displayError != null) SeverWarning else SeverTextTertiary
+                    )
                 }
             }
 
-            // Lock Duration Section
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = SeverSurface),
-                    shape = RoundedCornerShape(12.dp),
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SeverSurface,
+                    border = BorderStroke(1.dp, SeverBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                Icons.Outlined.Timer,
+                                imageVector = Icons.Outlined.Timer,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                                tint = SeverAccent,
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "LOCK DURATION",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                fontFamily = JetbrainsMono
+                                text = "Lock duration",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = SeverTextPrimary
                             )
                         }
-                        Text(
-                            "Select the timeframe for this severance protocol.",
-                            color = SeverAccent,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
+                        Spacer(modifier = Modifier.height(14.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SeverBackground)
                                 .padding(4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             durations.forEach { duration ->
+                                val selected = selectedDuration == duration
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (selectedDuration == duration) SeverAccent else Color.Transparent)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (selected) SeverAccentMuted else Color.Transparent)
                                         .clickable { selectedDuration = duration },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = duration,
-                                        color = if (selectedDuration == duration) Color.Black else Color.Gray,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = if (selected) SeverAccent else SeverTextSecondary
                                     )
                                 }
                             }
@@ -349,13 +373,12 @@ fun BlocklistContent(
                 }
             }
 
-            // Sever Button
             item {
                 Button(
                     onClick = {
                         val normalized = DomainUtils.normalize(domainInput)
                         if (normalized == null) {
-                            validationError = "That does not look like a valid domain. Try instagram.com"
+                            validationError = "Enter a valid domain like instagram.com"
                         } else {
                             validationError = null
                             pendingNormalizedDomain = normalized
@@ -364,64 +387,48 @@ fun BlocklistContent(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp),
-                    shape = RoundedCornerShape(8.dp),
+                        .height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SeverAccent,
-                        contentColor = Color.Black
+                        contentColor = SeverDark,
+                        disabledContainerColor = SeverSurfaceElevated,
+                        disabledContentColor = SeverTextTertiary
                     ),
                     enabled = domainInput.isNotBlank()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LinkOff, contentDescription = null)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            "SEVER CONNECTION",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 16.sp,
-                            fontFamily = JetbrainsMono
-                        )
-                    }
+                    Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Sever domain",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
             }
 
-            // VPN filter status
             if (activeSeverances.isNotEmpty()) {
                 item {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = SeverSurface),
-                        shape = RoundedCornerShape(12.dp),
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (vpnActive) SeverSurface else SeverWarningMuted,
                         border = BorderStroke(
                             1.dp,
-                            if (vpnActive) SeverAccent.copy(alpha = 0.4f) else SeverWarning.copy(alpha = 0.6f)
+                            if (vpnActive) SeverAccent.copy(alpha = 0.25f) else SeverWarning.copy(alpha = 0.35f)
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(
-                                            if (vpnActive) SeverAccent else SeverWarning,
-                                            CircleShape
-                                        )
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    if (vpnActive) "DNS FILTER ACTIVE" else "DNS FILTER INACTIVE",
-                                    color = if (vpnActive) SeverAccent else SeverWarning,
-                                    fontFamily = JetbrainsMono,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
+                            SeverStatusPill(
+                                label = if (vpnActive) "DNS filter active" else "DNS filter inactive",
+                                dotColor = if (vpnActive) SeverAccent else SeverWarning,
+                                containerColor = if (vpnActive) SeverAccentMuted else SeverWarningMuted
+                            )
                             if (!vpnActive) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    "Severances are saved, but domains are not being blocked until the VPN filter is active.",
-                                    color = Color.Gray,
-                                    fontSize = 12.sp
+                                    text = "Saved domains won't be blocked until the local VPN filter is running.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SeverTextSecondary
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Button(
@@ -429,17 +436,15 @@ fun BlocklistContent(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = SeverWarning,
-                                        contentColor = Color.Black
+                                        contentColor = SeverDark
                                     )
                                 ) {
                                     Text(
-                                        "ACTIVATE FILTER",
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = JetbrainsMono,
-                                        fontSize = 13.sp
+                                        text = "Activate filter",
+                                        style = MaterialTheme.typography.labelLarge
                                     )
                                 }
                             }
@@ -448,60 +453,34 @@ fun BlocklistContent(
                 }
             }
 
-            // Active Severances Section Header
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    SeverSectionLabel(text = "Active severances")
                     Text(
-                        "ACTIVE SEVERANCES",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        fontFamily = JetbrainsMono
+                        text = "${activeSeverances.size}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = SeverTextTertiary
                     )
-                    Surface(
-                        color = SeverAccent.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(4.dp),
-                        border = BorderStroke(1.dp, SeverAccent)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.6.dp)
-                                    .background(SeverAccent, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "${activeSeverances.size} ACTIVE",
-                                color = SeverAccent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
                 }
             }
 
-            // Active Severances List
             if (activeSeverances.isEmpty()) {
                 item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SeverSurface,
+                        border = BorderStroke(1.dp, SeverBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "No active site severances",
-                            color = Color.Gray,
-                            fontFamily = JetbrainsMono,
-                            fontSize = 12.sp
+                            text = "No domains are currently blocked.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SeverTextTertiary,
+                            modifier = Modifier.padding(20.dp)
                         )
                     }
                 }
@@ -511,13 +490,13 @@ fun BlocklistContent(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(140.dp)) }
+            item { Spacer(modifier = Modifier.height(104.dp)) }
         }
     }
 }
 
 @Composable
-fun ConfirmationDialog(
+private fun ConfirmationDialog(
     domain: String,
     durationLabel: String,
     onDismissRequest: () -> Unit,
@@ -526,36 +505,36 @@ fun ConfirmationDialog(
     AlertDialog(
         onDismissRequest = onDismissRequest,
         containerColor = SeverSurface,
+        shape = RoundedCornerShape(20.dp),
         title = {
             Text(
-                "Confirm Domain Severance",
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontFamily = JetbrainsMono
+                text = "Block $domain?",
+                style = MaterialTheme.typography.titleMedium,
+                color = SeverTextPrimary
             )
         },
         text = {
             Text(
-                "Sever's local DNS filter will block $domain and its subdomains for $durationLabel. The severance stays active across restarts until the timer expires. You can remove it early from Settings → Site Severances. Adding the same domain again extends the timer.\n\n" +
-                    "Android may ask you to allow a VPN connection to run the local filter.",
-                color = Color.Gray,
-                fontSize = 14.sp
+                text = "Sever's local DNS filter will block $domain and its subdomains for $durationLabel. You can remove it early from Settings → Site severances.",
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                color = SeverTextSecondary
             )
         },
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SeverAccent,
-                    contentColor = Color.Black
+                    contentColor = SeverDark
                 )
             ) {
-                Text("Confirm Severance")
+                Text("Confirm", style = MaterialTheme.typography.labelLarge)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("Cancel", color = Color.White)
+                Text("Cancel", color = SeverTextSecondary)
             }
         }
     )
@@ -568,33 +547,33 @@ fun ActiveSeveranceItem(severance: SiteSeverance, now: Long) {
     val progress = (elapsed.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
     val remaining = (severance.expiresAt - now).coerceAtLeast(0L)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = SeverSurface),
-        shape = RoundedCornerShape(8.dp),
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SeverSurface,
+        border = BorderStroke(1.dp, SeverBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                    .border(1.dp, Color.Gray.copy(alpha = 0.2f), RoundedCornerShape(4.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.Language, contentDescription = null, tint = Color.Gray)
-            }
-            Spacer(modifier = Modifier.width(16.dp))
+            SeverIconBadge(
+                icon = Icons.Outlined.Language,
+                tint = SeverAccent,
+                containerColor = SeverAccentMuted,
+                size = 40.dp,
+                iconSize = 18.dp
+            )
+            Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = severance.domain,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SeverTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(7.dp))
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier
@@ -602,22 +581,23 @@ fun ActiveSeveranceItem(severance: SiteSeverance, now: Long) {
                         .height(4.dp)
                         .clip(CircleShape),
                     color = SeverAccent,
-                    trackColor = Color.DarkGray
+                    trackColor = SeverSurfaceElevated
                 )
             }
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = formatRemaining(remaining),
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    fontFamily = JetbrainsMono
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = SeverTextPrimary
                 )
                 Text(
-                    text = "Remaining",
-                    color = Color.Gray,
-                    fontSize = 10.sp
+                    text = "left",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SeverTextTertiary
                 )
             }
         }

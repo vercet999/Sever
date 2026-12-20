@@ -2,28 +2,61 @@ package com.thevercet.sever.ui.screens
 
 import android.content.res.Configuration
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.ui.components.PasscodeDialog
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTheme
+import com.thevercet.sever.ui.theme.SeverWarning
+import com.thevercet.sever.ui.theme.SeverWarningMuted
 import com.thevercet.sever.util.PasscodeHasher
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -42,7 +75,7 @@ fun LockScreen(
     var showResetWarningDialog by remember { mutableStateOf(false) }
     var showNewPasscodeDialog by remember { mutableStateOf(false) }
 
-    var remainingTimeMs by remember { mutableStateOf(0L) }
+    var remainingTimeMs by remember { mutableLongStateOf(0L) }
     val isResetActive = resetStartTime > 0
     val resetDurationMs = SettingsRepository.PASSCODE_RESET_DURATION_MS
 
@@ -61,8 +94,10 @@ fun LockScreen(
     fun showBiometricPrompt() {
         val activity = context as? FragmentActivity ?: return
         val executor = ContextCompat.getMainExecutor(context)
-        
-        val biometricPrompt = BiometricPrompt(activity, executor,
+
+        val biometricPrompt = BiometricPrompt(
+            activity,
+            executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
@@ -75,12 +110,13 @@ fun LockScreen(
                         showPasscodeDialog = true
                     }
                 }
-            })
+            }
+        )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Sever Locked")
-            .setSubtitle("Authenticate to access")
-            .setNegativeButtonText("Use Passcode")
+            .setTitle("Sever locked")
+            .setSubtitle("Authenticate to continue")
+            .setNegativeButtonText("Use passcode")
             .build()
 
         biometricPrompt.authenticate(promptInfo)
@@ -99,96 +135,136 @@ fun LockScreen(
         contentAlignment = Alignment.Center
     ) {
         if (isResetActive) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Timer,
-                    contentDescription = "Reset Timer",
-                    tint = SeverWarning,
-                    modifier = Modifier.size(64.dp)
-                )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(CircleShape)
+                        .background(SeverWarningMuted)
+                        .border(1.dp, SeverWarning.copy(alpha = 0.35f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Timer,
+                        contentDescription = "Reset timer",
+                        tint = SeverWarning,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(24.dp))
-                
+
                 if (remainingTimeMs > 0) {
                     Text(
-                        "SECURITY RESET IN PROGRESS",
-                        fontFamily = JetbrainsMono,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 18.sp,
+                        text = "Security reset in progress",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = SeverTextPrimary,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
+                    Spacer(modifier = Modifier.height(10.dp))
                     val hours = TimeUnit.MILLISECONDS.toHours(remainingTimeMs)
                     val minutes = TimeUnit.MILLISECONDS.toMinutes(remainingTimeMs) % 60
-                    
+                    Surface(
+                        shape = CircleShape,
+                        color = SeverSurface,
+                        border = BorderStroke(1.dp, SeverWarning.copy(alpha = 0.25f))
+                    ) {
+                        Text(
+                            text = String.format(Locale.getDefault(), "%02dh %02dm remaining", hours, minutes),
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = SeverWarning,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = String.format(Locale.getDefault(), "%02dh %02dm remaining", hours, minutes),
-                        fontFamily = JetbrainsMono,
-                        color = SeverWarning,
-                        fontSize = 24.sp
-                    )
-                    Spacer(modifier = Modifier.height(32.dp))
-                    Text(
-                        "No override allowed. The app will remain locked until the timer expires.",
-                        color = Color.Gray,
+                        text = "Sever remains locked until the 12-hour cooldown finishes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SeverTextSecondary,
                         textAlign = TextAlign.Center
                     )
                 } else {
                     Text(
-                        "RESET COMPLETE",
-                        fontFamily = JetbrainsMono,
-                        fontWeight = FontWeight.Bold,
-                        color = SeverAccent,
-                        fontSize = 20.sp
+                        text = "Reset ready",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = SeverTextPrimary
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "You can now set a new passcode.",
-                        color = Color.Gray,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     Button(
                         onClick = { showNewPasscodeDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = SeverAccent)
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SeverAccent,
+                            contentColor = SeverDark
+                        ),
+                        modifier = Modifier.height(52.dp)
                     ) {
-                        Text("RESET PASSCODE")
+                        Text("Set new passcode", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = "Locked",
-                    tint = SeverAccent,
-                    modifier = Modifier.size(64.dp)
-                )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(CircleShape)
+                        .background(SeverAccentMuted)
+                        .border(1.dp, SeverAccent.copy(alpha = 0.3f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Locked",
+                        tint = SeverAccent,
+                        modifier = Modifier.size(34.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
-                    "SEVER IS LOCKED",
-                    fontFamily = JetbrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 20.sp
+                    text = "Sever is locked",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = SeverTextPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Verify your identity to access controls",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SeverTextSecondary
                 )
                 Spacer(modifier = Modifier.height(32.dp))
                 Button(
-                    onClick = { 
-                        if (context is FragmentActivity) {
-                            showBiometricPrompt() 
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SeverAccent)
+                    onClick = { if (context is FragmentActivity) showBiometricPrompt() },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SeverAccent,
+                        contentColor = SeverDark
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
                 ) {
-                    Icon(Icons.Default.Fingerprint, contentDescription = null)
+                    Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("UNLOCK WITH BIOMETRICS")
+                    Text(
+                        text = "Unlock with biometrics",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 TextButton(onClick = { showPasscodeDialog = true }) {
-                    Text("USE PASSCODE", color = Color.Gray)
+                    Text(
+                        text = "Use passcode",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = SeverTextSecondary
+                    )
                 }
             }
         }
@@ -221,14 +297,20 @@ fun LockScreen(
     if (showResetWarningDialog) {
         AlertDialog(
             onDismissRequest = { showResetWarningDialog = false },
-            containerColor = SeverDark,
-            title = { Text("Reset Access?", color = SeverWarning, fontFamily = JetbrainsMono) },
+            containerColor = SeverSurface,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = "Reset access?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SeverWarning
+                )
+            },
             text = {
                 Text(
-                    "If you proceed, a 12-hour security countdown will begin.\n\n" +
-                    "During this time, the app will be COMPLETELY LOCKED. " +
-                    "You cannot cancel this action once started.",
-                    color = Color.LightGray
+                    text = "Starting a reset begins a 12-hour cooldown during which Sever stays locked. This cannot be cancelled once started.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SeverTextSecondary
                 )
             },
             confirmButton = {
@@ -237,14 +319,18 @@ fun LockScreen(
                         onStartReset()
                         showResetWarningDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = SeverWarning)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SeverWarning,
+                        contentColor = SeverDark
+                    )
                 ) {
-                    Text("START 12H RESET", color = Color.White)
+                    Text("Start 12h reset", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetWarningDialog = false }) {
-                    Text("Cancel", color = Color.Gray)
+                    Text("Cancel", color = SeverTextSecondary)
                 }
             }
         )
@@ -256,35 +342,6 @@ fun LockScreen(
 fun LockScreenPreview() {
     SeverTheme {
         val hash = remember { PasscodeHasher.hash("123456") }
-        LockScreen(
-            onUnlockSuccess = {},
-            passcodeHash = hash
-        )
-    }
-}
-
-@Preview(name = "Reset In Progress", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun LockScreenResetInProgressPreview() {
-    SeverTheme {
-        val hash = remember { PasscodeHasher.hash("123456") }
-        LockScreen(
-            onUnlockSuccess = {},
-            passcodeHash = hash,
-            resetStartTime = System.currentTimeMillis() - 4 * 60 * 60 * 1000 // 4 hours ago
-        )
-    }
-}
-
-@Preview(name = "Reset Complete", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun LockScreenResetCompletePreview() {
-    SeverTheme {
-        val hash = remember { PasscodeHasher.hash("123456") }
-        LockScreen(
-            onUnlockSuccess = {},
-            passcodeHash = hash,
-            resetStartTime = System.currentTimeMillis() - 13 * 60 * 60 * 1000 // 13 hours ago
-        )
+        LockScreen(onUnlockSuccess = {}, passcodeHash = hash)
     }
 }

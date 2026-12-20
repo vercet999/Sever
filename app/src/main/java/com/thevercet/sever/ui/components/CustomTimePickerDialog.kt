@@ -1,29 +1,52 @@
 package com.thevercet.sever.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
+import com.thevercet.sever.ui.theme.SeverTheme
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WheelPicker(
     items: List<String>,
@@ -33,68 +56,14 @@ fun WheelPicker(
     minIndex: Int = 0,
     isInfinite: Boolean = false
 ) {
-    val infiniteCount = 10000
-    val initialIndex = if (isInfinite && items.isNotEmpty()) {
-        val middle = (infiniteCount / 2)
-        val targetIndex = items.indexOf(selectedValue).coerceAtLeast(minIndex)
-        if (targetIndex != -1) {
-            middle - (middle % items.size) + targetIndex
-        } else middle
-    } else {
-        items.indexOf(selectedValue).coerceAtLeast(minIndex).coerceAtMost(items.size - 1).coerceAtLeast(0)
-    }
-
-    val pagerState = rememberPagerState(
-        initialPage = initialIndex,
-        pageCount = { if (isInfinite && items.isNotEmpty()) infiniteCount else items.size }
-    )
-
-    LaunchedEffect(selectedValue, items) {
-        if (items.isEmpty()) return@LaunchedEffect
-        val currentIndex = pagerState.currentPage % items.size
-        val targetIndexInItems = items.indexOf(selectedValue).coerceAtLeast(minIndex)
-        if (targetIndexInItems != -1 && currentIndex != targetIndexInItems) {
-            val delta = targetIndexInItems - currentIndex
-            pagerState.animateScrollToPage(pagerState.currentPage + delta)
-        }
-    }
-
-    LaunchedEffect(pagerState.currentPage, minIndex, items) {
-        if (items.isEmpty()) return@LaunchedEffect
-        val currentIndex = pagerState.currentPage % items.size
-        if (currentIndex < minIndex) {
-            pagerState.scrollToPage(pagerState.currentPage + (minIndex - currentIndex))
-        }
-        onItemSelected(items[pagerState.currentPage % items.size])
-    }
-
-    VerticalPager(
-        state = pagerState,
+    SeverWheelPicker(
+        items = items,
+        selectedValue = selectedValue,
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        pageSize = PageSize.Fixed(40.dp),
-        contentPadding = PaddingValues(vertical = 40.dp)
-    ) { page ->
-        if (items.isEmpty()) return@VerticalPager
-        val itemIndex = page % items.size
-        val isSelected = (pagerState.currentPage % items.size) == itemIndex
-        val isDisabled = itemIndex < minIndex && !isInfinite
-
-        Box(modifier = Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = items[itemIndex],
-                color = when {
-                    isSelected -> SeverAccent
-                    isDisabled -> Color.DarkGray.copy(alpha = 0.3f)
-                    else -> Color.Gray.copy(alpha = 0.5f)
-                },
-                fontSize = if (isSelected) 18.sp else 14.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                fontFamily = JetbrainsMono,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
+        onItemSelected = onItemSelected,
+        minIndex = minIndex,
+        isInfinite = isInfinite
+    )
 }
 
 @Composable
@@ -121,39 +90,47 @@ fun CustomTimePickerDialog(
     val periods = listOf("AM", "PM")
 
     Dialog(onDismissRequest = onDismissRequest) {
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = SeverBackground),
-            border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f))
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = SeverSurface,
+            border = BorderStroke(1.dp, SeverBorder)
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "CYCLE RESET POINT",
-                    color = Color.White,
-                    fontFamily = JetbrainsMono,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    text = "Cycle reset time",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = SeverTextPrimary
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "Set your desired time to reset your daily limit",
-                    color = Color.Gray,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                    fontFamily = JetbrainsMono
+                    text = "Daily limits and directive cycles roll over at this time",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SeverTextSecondary,
+                    textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(22.dp))
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(120.dp)
-                        .background(SeverSurface, RoundedCornerShape(8.dp))
-                        .border(1.dp, Color.Gray.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SeverBackground)
+                        .border(1.dp, SeverBorder, RoundedCornerShape(16.dp))
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .height(40.dp)
+                            .align(Alignment.Center)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SeverAccentMuted)
+                            .border(1.dp, SeverAccent.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                    )
                     Row(modifier = Modifier.fillMaxSize()) {
                         WheelPicker(
                             items = hours,
@@ -176,17 +153,9 @@ fun CustomTimePickerDialog(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .align(Alignment.Center)
-                            .background(SeverAccent.copy(alpha = 0.1f))
-                            .border(1.dp, SeverAccent.copy(alpha = 0.3f))
-                    )
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(22.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -196,7 +165,7 @@ fun CustomTimePickerDialog(
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("CANCEL", color = Color.Gray, fontFamily = JetbrainsMono)
+                        Text("Cancel", color = SeverTextSecondary)
                     }
                     Button(
                         onClick = {
@@ -207,11 +176,14 @@ fun CustomTimePickerDialog(
                             }
                             onConfirm(finalHour, selectedMinute)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SeverAccent),
-                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SeverAccent,
+                            contentColor = SeverDark
+                        ),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("CONFIRM", color = Color.Black, fontFamily = JetbrainsMono, fontWeight = FontWeight.Bold)
+                        Text("Save", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -219,15 +191,15 @@ fun CustomTimePickerDialog(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
+@Preview(showBackground = true)
 @Composable
 fun CustomTimePickerDialogPreview() {
     SeverTheme {
         CustomTimePickerDialog(
             onDismissRequest = {},
             onConfirm = { _, _ -> },
-            initialHour = 22,
-            initialMinute = 30
+            initialHour = 4,
+            initialMinute = 0
         )
     }
 }

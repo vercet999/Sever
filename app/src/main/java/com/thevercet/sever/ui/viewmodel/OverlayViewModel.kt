@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.thevercet.sever.data.repository.MonitoredAppRepository
 import com.thevercet.sever.data.repository.SettingsRepository
+import com.thevercet.sever.judge.engine.JudgeEventHandler
+import com.thevercet.sever.util.DateUtils
 import com.thevercet.sever.widget.WidgetUpdateScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -19,6 +21,7 @@ import javax.inject.Inject
 class OverlayViewModel @Inject constructor(
     private val repository: MonitoredAppRepository,
     private val settingsRepository: SettingsRepository,
+    private val judgeEventHandler: JudgeEventHandler,
     private val application: Application
 ) : ViewModel() {
 
@@ -52,17 +55,26 @@ class OverlayViewModel @Inject constructor(
 
     fun grantExtraTime(packageName: String, onGranted: () -> Unit) {
         viewModelScope.launch {
+            val app = repository.getApp(packageName)
+            val appName = app?.appName ?: packageName
+            val cycleDate = DateUtils.localDayIndex(
+                resetHour = settingsRepository.resetHour.value,
+                resetMinute = settingsRepository.resetMinute.value
+            )
             if (settingsRepository.isOverrideBlocked() || settingsRepository.isLockdownActive()) {
                 _overrideBlocked.value = true
+                runCatching { judgeEventHandler.onEmergencyOverrideExhausted(packageName, appName, cycleDate) }
                 return@launch
             }
             val granted = repository.grantOverrideTime(packageName)
             if (granted) {
                 _overrideUsed.value = true
                 WidgetUpdateScheduler.refreshNow(application)
+                runCatching { judgeEventHandler.onEmergencyOverrideUsed(packageName, appName, cycleDate) }
                 onGranted()
             } else {
                 _overrideUsed.value = repository.getApp(packageName)?.overrideUsed ?: true
+                runCatching { judgeEventHandler.onEmergencyOverrideExhausted(packageName, appName, cycleDate) }
             }
         }
     }

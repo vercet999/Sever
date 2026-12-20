@@ -2,24 +2,59 @@ package com.thevercet.sever.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +68,23 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.thevercet.sever.data.local.DirectiveClass
 import com.thevercet.sever.data.local.ThreatLevel
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.domain.ConsequencePolicy
+import com.thevercet.sever.ui.components.SeverSectionLabel
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
+import com.thevercet.sever.ui.theme.SeverAmber
+import com.thevercet.sever.ui.theme.SeverAmberMuted
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverSurfaceElevated
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
+import com.thevercet.sever.ui.theme.SeverTheme
+import com.thevercet.sever.ui.theme.SeverWarning
+import com.thevercet.sever.ui.theme.SeverWarningMuted
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -44,15 +95,14 @@ fun NewOrderScreen(
     onNavigateBack: () -> Unit,
     viewModel: DirectiveViewModel = hiltViewModel()
 ) {
-    // We delegate the UI and logic to NewOrderContent to avoid ViewModel instantiation issues in Previews.
     NewOrderContent(
         onNavigateBack = onNavigateBack,
-        onIssueDirective = { title, description, category, threatLevel, startTime, deadlineDateTime ->
+        onIssueDirective = { title, description, directiveClass, threatLevel, startTime, deadlineDateTime ->
             viewModel.issueDirective(
                 title = title,
                 description = description,
-                category = category,
-                threatLevelStr = threatLevel,
+                directiveClass = directiveClass,
+                threatLevel = threatLevel,
                 startTime = startTime,
                 deadlineDateTime = deadlineDateTime
             )
@@ -60,20 +110,20 @@ fun NewOrderScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewOrderContent(
     onNavigateBack: () -> Unit,
-    onIssueDirective: (String, String, String, String, Long, Long) -> Unit
+    onIssueDirective: (String, String, DirectiveClass, ThreatLevel, Long, Long) -> Unit
 ) {
     val currentCalendar = remember { Calendar.getInstance() }
     val curYear = currentCalendar.get(Calendar.YEAR)
     val monthList = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
-    
+
     val defaultDeadlineCalendar = Calendar.getInstance().apply {
         add(Calendar.DAY_OF_YEAR, 7)
     }
-    
+
     val defaultMonth = SimpleDateFormat("MMM", Locale.ENGLISH).format(defaultDeadlineCalendar.time).uppercase()
     val defaultDay = SimpleDateFormat("d", Locale.ENGLISH).format(defaultDeadlineCalendar.time)
     val defaultYear = defaultDeadlineCalendar.get(Calendar.YEAR).toString()
@@ -86,44 +136,58 @@ fun NewOrderContent(
     var note by remember { mutableStateOf("") }
     var showNoteField by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
-    var selectedClass by remember { mutableStateOf("Physical") }
-    var threatLevel by remember { mutableStateOf("IMPORTANT") }
-    
-    // Start state
+    var selectedClass by remember { mutableStateOf(DirectiveClass.PHYSICAL) }
+    var threatLevel by remember { mutableStateOf(DirectiveClass.PHYSICAL.suggestedThreat) }
+    var isSubmitting by remember { mutableStateOf(false) }
+
     var startImmediately by remember { mutableStateOf(true) }
     var selectedStartMonth by remember { mutableStateOf(curMonthStr) }
     var selectedStartDay by remember { mutableStateOf(curDayStr) }
     var selectedStartTime by remember { mutableStateOf(curTimeStr) }
 
-    // Deadline state
     var selectedMonth by remember { mutableStateOf(defaultMonth) }
     var selectedDay by remember { mutableStateOf(defaultDay) }
     var selectedYear by remember { mutableStateOf(defaultYear) }
 
-    val directiveClasses = listOf(
-        DirectiveClassItem("Physical", Icons.AutoMirrored.Filled.DirectionsRun, "IMPORTANT"),
-        DirectiveClassItem("Mental", Icons.Default.Psychology, "IMPORTANT"),
-        DirectiveClassItem("Professional", Icons.Default.Work, "SERIOUS"),
-        DirectiveClassItem("Financial", Icons.Default.Payments, "SERIOUS"),
-        DirectiveClassItem("Social", Icons.Default.Groups, "ROUTINE"),
-        DirectiveClassItem("Restriction", Icons.Default.Block, "SERIOUS")
-    )
-
-    val consequences = when (threatLevel) {
-        "ROUTINE" -> listOf("−2 Discipline score", "Warning notification")
-        "IMPORTANT" -> listOf("−5 Discipline score", "−10 minutes screen time allowance next day")
-        "SERIOUS" -> listOf("−10 Discipline score", "−30 minutes global screen time", "Emergency override disabled for 24h")
-        "CRITICAL" -> listOf("−25 Discipline score", "−60 minutes screen time", "Emergency override disabled for 72h", "Block high-distraction apps for 24h")
-        else -> emptyList()
+    val directiveClasses = remember {
+        listOf(
+            DirectiveClassItem(DirectiveClass.PHYSICAL, Icons.AutoMirrored.Filled.DirectionsRun),
+            DirectiveClassItem(DirectiveClass.MENTAL, Icons.Default.Psychology),
+            DirectiveClassItem(DirectiveClass.PROFESSIONAL, Icons.Default.Work),
+            DirectiveClassItem(DirectiveClass.FINANCIAL, Icons.Default.Payments),
+            DirectiveClassItem(DirectiveClass.SOCIAL, Icons.Default.Groups),
+            DirectiveClassItem(DirectiveClass.RESTRICTION, Icons.Default.Block)
+        )
     }
 
-    // ENFORCE VALID DEADLINE LOGIC
+    val policy = remember(threatLevel) { ConsequencePolicy.forThreatLevel(threatLevel) }
+    val consequences = remember(policy) {
+        buildList {
+            add("${policy.scoreDelta} discipline score")
+            if (policy.nextDayPenaltyMinutes > 0) {
+                add("−${policy.nextDayPenaltyMinutes} min screen time next day")
+            }
+            if (policy.immediatePenaltyMinutes > 0) {
+                add("−${policy.immediatePenaltyMinutes} min immediate screen time")
+            }
+            if (policy.overrideBlockHours > 0) {
+                add("Emergency override disabled for ${policy.overrideBlockHours}h")
+            }
+            if (policy.lockdownHours > 0) {
+                add("Lock down all monitored apps for ${policy.lockdownHours}h")
+            }
+            if (size == 1) {
+                add("Warning notification")
+            }
+        }
+    }
+
     LaunchedEffect(selectedMonth, selectedDay, selectedYear) {
         val now = Calendar.getInstance()
         val monthIdx = monthList.indexOf(selectedMonth)
         val dayInt = selectedDay.toIntOrNull() ?: 1
         val yearInt = selectedYear.toIntOrNull() ?: curYear
-        
+
         val sel = Calendar.getInstance().apply {
             set(Calendar.YEAR, yearInt)
             set(Calendar.MONTH, monthIdx)
@@ -131,11 +195,8 @@ fun NewOrderContent(
             set(Calendar.HOUR_OF_DAY, 23)
             set(Calendar.MINUTE, 59)
         }
-        
-        if (sel.before(now)) {
-            if (selectedYear == curYear.toString()) {
-                selectedYear = (curYear + 1).toString()
-            }
+        if (sel.before(now) && selectedYear == curYear.toString()) {
+            selectedYear = (curYear + 1).toString()
         }
     }
 
@@ -144,7 +205,6 @@ fun NewOrderContent(
             val now = Calendar.getInstance()
             val monthIdx = monthList.indexOf(selectedMonth)
             val dayInt = selectedDay.toIntOrNull() ?: 1
-            
             val check = Calendar.getInstance().apply {
                 set(Calendar.YEAR, curYear)
                 set(Calendar.MONTH, monthIdx)
@@ -152,7 +212,6 @@ fun NewOrderContent(
                 set(Calendar.HOUR_OF_DAY, 23)
                 set(Calendar.MINUTE, 59)
             }
-            
             if (check.before(now)) {
                 val reset = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 7) }
                 selectedMonth = monthList[reset.get(Calendar.MONTH)]
@@ -167,46 +226,26 @@ fun NewOrderContent(
     }
 
     val deadlineNote = remember(selectedMonth, selectedDay, selectedYear) {
-        val sel = Calendar.getInstance()
-        val monthIdx = monthList.indexOf(selectedMonth)
-        val dayInt = selectedDay.toIntOrNull() ?: 1
-        val yearInt = selectedYear.toIntOrNull() ?: curYear
-        
-        sel.set(Calendar.YEAR, yearInt)
-        sel.set(Calendar.MONTH, monthIdx)
-        sel.set(Calendar.DAY_OF_MONTH, dayInt)
-        
-        val fullMonthName = SimpleDateFormat("MMMM", Locale.ENGLISH).format(sel.time)
-        val suffix = when (dayInt) {
-            1, 21, 31 -> "st"
-            2, 22 -> "nd"
-            3, 23 -> "rd"
-            else -> "th"
+        val sel = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear.toIntOrNull() ?: curYear)
+            set(Calendar.MONTH, monthList.indexOf(selectedMonth))
+            set(Calendar.DAY_OF_MONTH, selectedDay.toIntOrNull() ?: 1)
         }
-        
-        val now = Calendar.getInstance()
-        val isTomorrow = (sel.get(Calendar.DAY_OF_YEAR) == (now.get(Calendar.DAY_OF_YEAR) + 1)) && (sel.get(Calendar.YEAR) == now.get(Calendar.YEAR))
-        
-        val datePart = if (isTomorrow) "Tomorrow" 
-                      else if (sel.get(Calendar.YEAR) > now.get(Calendar.YEAR)) "$fullMonthName ${dayInt}$suffix, ${sel.get(Calendar.YEAR)}"
-                      else "$fullMonthName ${dayInt}$suffix"
-                      
-        "Deadline is set to $datePart"
+        val formatted = SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(sel.time)
+        "Ends on $formatted at 11:59 PM"
     }
 
-    // --- COMPUTED START DATE LISTS (Next 6 Months Only) ---
     val availableStartMonths = remember(curMonthStr) {
         val idx = monthList.indexOf(curMonthStr)
         (0..6).map { monthList[(idx + it) % 12] }
     }
-    
+
     val computedStartYear = remember(selectedStartMonth, curMonthStr) {
         val curIdx = monthList.indexOf(curMonthStr)
         val selIdx = monthList.indexOf(selectedStartMonth)
         if (selIdx < curIdx) (curYear + 1).toString() else curYear.toString()
     }
 
-    // AUTO-UPDATE DEADLINE TO 7 DAYS AFTER START DATE
     LaunchedEffect(selectedStartMonth, selectedStartDay, computedStartYear, startImmediately) {
         val startCal = Calendar.getInstance()
         if (!startImmediately) {
@@ -216,47 +255,41 @@ fun NewOrderContent(
             startCal.set(Calendar.MONTH, monthIdx)
             startCal.set(Calendar.DAY_OF_MONTH, dayInt)
         }
-        
         startCal.add(Calendar.DAY_OF_YEAR, 7)
-        
         selectedMonth = monthList[startCal.get(Calendar.MONTH)]
         selectedDay = startCal.get(Calendar.DAY_OF_MONTH).toString()
         selectedYear = startCal.get(Calendar.YEAR).toString()
     }
-    
+
     val startDaysInMonth = remember(selectedStartMonth, computedStartYear) {
         Calendar.getInstance().apply {
             set(Calendar.YEAR, computedStartYear.toInt())
             set(Calendar.MONTH, monthList.indexOf(selectedStartMonth))
         }.getActualMaximum(Calendar.DAY_OF_MONTH)
     }
-    
+
     val availableStartDays = remember(selectedStartMonth, startDaysInMonth, curDayStr) {
         val curDay = curDayStr.toInt()
-        if (selectedStartMonth == availableStartMonths.first()) {
-            (curDay..startDaysInMonth).map { it.toString() }
-        } else if (selectedStartMonth == availableStartMonths.last()) {
-            (1..minOf(curDay, startDaysInMonth)).map { it.toString() }
-        } else {
-            (1..startDaysInMonth).map { it.toString() }
+        when (selectedStartMonth) {
+            availableStartMonths.first() -> (curDay..startDaysInMonth).map { it.toString() }
+            availableStartMonths.last() -> (1..minOf(curDay, startDaysInMonth)).map { it.toString() }
+            else -> (1..startDaysInMonth).map { it.toString() }
         }
     }
-    
+
     val availableStartTimes = remember(selectedStartMonth, selectedStartDay, curDayStr, curTimeStr, startDaysInMonth) {
         val curDay = curDayStr.toInt()
         val selDay = selectedStartDay.toIntOrNull() ?: 1
         val curHour = curTimeStr.split(":")[0].toInt()
-        
-        if (selectedStartMonth == availableStartMonths.first() && selDay == curDay) {
-            (curHour..23).map { "${it.toString().padStart(2, '0')}:00" }
-        } else if (selectedStartMonth == availableStartMonths.last() && selDay == minOf(curDay, startDaysInMonth)) {
-            (0..curHour).map { "${it.toString().padStart(2, '0')}:00" }
-        } else {
-            (0..23).map { "${it.toString().padStart(2, '0')}:00" }
+        when {
+            selectedStartMonth == availableStartMonths.first() && selDay == curDay ->
+                (curHour..23).map { "${it.toString().padStart(2, '0')}:00" }
+            selectedStartMonth == availableStartMonths.last() && selDay == minOf(curDay, startDaysInMonth) ->
+                (0..curHour).map { "${it.toString().padStart(2, '0')}:00" }
+            else -> (0..23).map { "${it.toString().padStart(2, '0')}:00" }
         }
     }
 
-    // --- COMPUTED DEADLINE LISTS ---
     val deadlineDaysInMonth = remember(selectedMonth, selectedYear) {
         Calendar.getInstance().apply {
             set(Calendar.YEAR, selectedYear.toIntOrNull() ?: curYear)
@@ -266,34 +299,32 @@ fun NewOrderContent(
     val availableDeadlineDays = remember(deadlineDaysInMonth) {
         (1..deadlineDaysInMonth).map { it.toString() }
     }
-    val availableDeadlineMonths = monthList
     val availableDeadlineYears = listOf(curYear.toString(), (curYear + 1).toString())
 
     if (showHelpDialog) {
         AlertDialog(
             onDismissRequest = { showHelpDialog = false },
             containerColor = SeverSurface,
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
-                    "ISSUE A DIRECTIVE",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = JetbrainsMono
+                    text = "How directives work",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = SeverTextPrimary
                 )
             },
             text = {
                 Text(
-                    "Directives are commitments tracked over time. Choose a category and threat level, then either start immediately or schedule a future start.\n\n" +
-                        "Once active, submit a daily report from the briefing room. You get one report per day. Missing a day or failing at the deadline triggers the consequences listed for that threat level, including discipline score and screen-time penalties.\n\n" +
-                        "Judgement mode changes the tone of system messages only; outcomes stay the same.",
-                    color = Color.Gray,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    "Directives are commitments tracked over your configured daily reset cycle. Choose a category and threat level, then start immediately or schedule a future start.\n\n" +
+                        "Once active, submit one daily report per cycle from the briefing room. Missing a cycle logs a miss, resets your streaks, and deducts 2 discipline score. Reporting a failure or failing at the deadline (requires final-day success and 80% completion) triggers the full consequences listed for that threat level.\n\n" +
+                        "CRITICAL lockdown blocks all monitored apps for 24h. Judgement mode changes the tone of Judge messages only; outcomes stay the same.",
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    color = SeverTextSecondary
                 )
             },
             confirmButton = {
                 TextButton(onClick = { showHelpDialog = false }) {
-                    Text("GOT IT", color = SeverAccent, fontWeight = FontWeight.Bold)
+                    Text("Got it", color = SeverAccent, style = MaterialTheme.typography.labelLarge)
                 }
             }
         )
@@ -304,27 +335,26 @@ fun NewOrderContent(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "NEW ORDER",
-                        fontFamily = JetbrainsMono,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        letterSpacing = 2.sp
+                        text = "New directive",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SeverTextPrimary
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = SeverTextPrimary)
                     }
                 },
                 actions = {
                     IconButton(onClick = { showHelpDialog = true }) {
-                        Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "Help", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Outlined.HelpOutline,
+                            contentDescription = "Help",
+                            tint = SeverTextSecondary
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = SeverBackground,
-                    titleContentColor = Color.White
-                )
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = SeverBackground)
             )
         },
         containerColor = SeverBackground
@@ -333,44 +363,63 @@ fun NewOrderContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            item { Spacer(modifier = Modifier.height(8.dp)) }
-
-            item { SectionHeader("OBJECTIVE PARAMETERS") }
-
             item {
                 Column {
-                    Text("DIRECTIVE TITLE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    SeverSectionLabel(text = "Details")
+                    Spacer(modifier = Modifier.height(10.dp))
                     SeverTextField(
                         value = title,
-                        onValueChange = { title = it },
-                        placeholder = "ENTER OBJECTIVE (e.g., 5AM WAKE UP)"
+                        onValueChange = { if (it.length <= 40) title = it },
+                        placeholder = "Directive title (e.g. Read 30 pages)"
                     )
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-                    
-                    AnimatedVisibility(visible = !showNoteField) {
-                        Text(
-                            text = "+ ADD NOTE",
-                            color = SeverAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = JetbrainsMono,
-                            modifier = Modifier.clickable { showNoteField = true }.padding(vertical = 4.dp)
-                        )
-                    }
-
-                    AnimatedVisibility(visible = showNoteField) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (!showNoteField) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showNoteField = true }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Add, null, tint = SeverAccent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Add note",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = SeverAccent
+                            )
+                        }
+                    } else {
                         Column {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("NOTE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
-                                Icon(Icons.Default.Close, null, tint = Color.Gray, modifier = Modifier.size(16.dp).clickable { showNoteField = false; note = "" })
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Note",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SeverTextSecondary
+                                )
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Remove note",
+                                    tint = SeverTextTertiary,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { showNoteField = false; note = "" }
+                                )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SeverTextField(value = note, onValueChange = { if (it.length <= 120) note = it }, placeholder = "NOTE: [120 CHAR MAX]")
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SeverTextField(
+                                value = note,
+                                onValueChange = { if (it.length <= 120) note = it },
+                                placeholder = "Optional details (120 char max)"
+                            )
                         }
                     }
                 }
@@ -378,11 +427,24 @@ fun NewOrderContent(
 
             item {
                 Column {
-                    SectionHeader("CATEGORY")
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SeverSectionLabel(text = "Category")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         directiveClasses.forEach { dc ->
-                            ClassItem(name = dc.name.uppercase(), icon = dc.icon, isSelected = selectedClass == dc.name, onClick = { selectedClass = dc.name; threatLevel = dc.suggestedThreat })
+                            ClassItem(
+                                name = dc.directiveClass.displayLabel,
+                                icon = dc.icon,
+                                isSelected = selectedClass == dc.directiveClass,
+                                onClick = {
+                                    selectedClass = dc.directiveClass
+                                    threatLevel = dc.directiveClass.suggestedThreat
+                                }
+                            )
                         }
                     }
                 }
@@ -390,18 +452,19 @@ fun NewOrderContent(
 
             item {
                 Column {
-                    SectionHeader("TIMELINE")
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text("START", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
-                    Spacer(modifier = Modifier.height(8.dp))
+                    SeverSectionLabel(text = "Timeline")
+                    Spacer(modifier = Modifier.height(10.dp))
                     StartToggle(immediately = startImmediately, onToggle = { startImmediately = it })
 
                     AnimatedVisibility(visible = !startImmediately) {
                         Column {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text("START DATE & TIME", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "Start date & time",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SeverTextSecondary
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
-                            
                             TripleWheelPicker(
                                 items1 = availableStartMonths, selected1 = selectedStartMonth, onSelected1 = { selectedStartMonth = it },
                                 items2 = availableStartDays, selected2 = selectedStartDay, onSelected2 = { selectedStartDay = it },
@@ -411,43 +474,52 @@ fun NewOrderContent(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text("DEADLINE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Deadline",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SeverTextSecondary
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     TripleWheelPicker(
-                        items1 = availableDeadlineMonths, selected1 = selectedMonth, onSelected1 = { selectedMonth = it },
+                        items1 = monthList, selected1 = selectedMonth, onSelected1 = { selectedMonth = it },
                         items2 = availableDeadlineDays, selected2 = selectedDay, onSelected2 = { selectedDay = it },
                         items3 = availableDeadlineYears, selected3 = selectedYear, onSelected3 = onYearSelected,
                         isInfinite = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(deadlineNote, color = Color.Gray, fontSize = 11.sp)
+                    Text(
+                        text = deadlineNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SeverTextTertiary
+                    )
                 }
             }
 
             item {
                 Column {
-                    SectionHeader("THREAT LEVEL")
+                    SeverSectionLabel(text = "Threat level")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ThreatLevelSelector(
+                        selectedLevel = threatLevel,
+                        onLevelSelected = { threatLevel = it }
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
-                    ThreatLevelSelector(selectedLevel = threatLevel, onLevelSelected = { threatLevel = it })
-                    Spacer(modifier = Modifier.height(8.dp))
-                    val threatDesc = when(threatLevel) {
-                        "ROUTINE" -> "ROUTINE: Reminder only"
-                        "IMPORTANT" -> "IMPORTANT: Minor penalty"
-                        "SERIOUS" -> "SERIOUS: Strong penalty"
-                        "CRITICAL" -> "CRITICAL: Punishment + lockdown"
-                        else -> ""
-                    }
-                    Text(threatDesc, color = Color.Gray, fontSize = 11.sp)
-                }
-            }
-
-            item {
-                Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SeverSurface.copy(alpha = 0.5f)), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color.Gray.copy(alpha = 0.2f))) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("CONSEQUENCES", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        consequences.forEach { ConsequenceItem(it) }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = SeverSurface,
+                        border = BorderStroke(1.dp, SeverBorder)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Failure consequences",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = SeverTextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            consequences.forEach { ConsequenceItem(it, threatLevel) }
+                        }
                     }
                 }
             }
@@ -455,6 +527,8 @@ fun NewOrderContent(
             item {
                 Button(
                     onClick = {
+                        if (isSubmitting || title.isBlank()) return@Button
+                        isSubmitting = true
                         val startDateTime = if (startImmediately) {
                             System.currentTimeMillis()
                         } else {
@@ -467,10 +541,9 @@ fun NewOrderContent(
                             )
                         }
                         val deadlineDateTime = getTimestamp(selectedMonth, selectedDay, selectedYear, null, monthList)
-
                         onIssueDirective(
-                            title,
-                            note,
+                            title.trim(),
+                            note.trim(),
                             selectedClass,
                             threatLevel,
                             startDateTime,
@@ -478,15 +551,25 @@ fun NewOrderContent(
                         )
                         onNavigateBack()
                     },
-                    modifier = Modifier.fillMaxWidth().height(60.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SeverAccent, contentColor = Color.Black),
-                    enabled = title.isNotBlank()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SeverAccent,
+                        contentColor = SeverDark,
+                        disabledContainerColor = SeverSurfaceElevated,
+                        disabledContentColor = SeverTextTertiary
+                    ),
+                    enabled = title.isNotBlank() && !isSubmitting
                 ) {
-                    Text("ISSUE DIRECTIVE", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, fontFamily = JetbrainsMono, letterSpacing = 1.sp)
+                    Text(
+                        text = "Issue directive",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
             }
-            item { Spacer(modifier = Modifier.height(40.dp)) }
+            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
     }
 }
@@ -511,16 +594,7 @@ private fun getTimestamp(monthStr: String, dayStr: String, yearStr: String, time
     return cal.timeInMillis
 }
 
-data class DirectiveClassItem(val name: String, val icon: ImageVector, val suggestedThreat: String)
-
-@Composable
-private fun SectionHeader(title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(modifier = Modifier.width(3.dp).height(16.dp).background(SeverAccent))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
-    }
-}
+data class DirectiveClassItem(val directiveClass: DirectiveClass, val icon: ImageVector)
 
 @Composable
 private fun SeverTextField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
@@ -528,61 +602,167 @@ private fun SeverTextField(value: String, onValueChange: (String) -> Unit, place
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder, color = Color.Gray, fontSize = 14.sp, fontFamily = JetbrainsMono) },
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SeverAccent, unfocusedBorderColor = Color.Gray.copy(alpha = 0.5f), cursorColor = SeverAccent, focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-        shape = RoundedCornerShape(8.dp),
+        placeholder = {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SeverTextTertiary
+            )
+        },
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = SeverTextPrimary),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = SeverSurface,
+            unfocusedContainerColor = SeverSurface,
+            focusedBorderColor = SeverAccent.copy(alpha = 0.6f),
+            unfocusedBorderColor = SeverBorder,
+            cursorColor = SeverAccent,
+            focusedTextColor = SeverTextPrimary,
+            unfocusedTextColor = SeverTextPrimary
+        ),
+        shape = RoundedCornerShape(14.dp),
         singleLine = true
     )
 }
 
 @Composable
-private fun ClassItem(name: String, icon: ImageVector, isSelected: Boolean, onClick: () -> Unit) {
-    Box(modifier = Modifier.width(140.dp).height(50.dp).clip(RoundedCornerShape(4.dp)).background(if (isSelected) SeverAccent else SeverSurface).border(1.dp, if (isSelected) SeverAccent else Color.Gray.copy(alpha = 0.3f), RoundedCornerShape(4.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = if (isSelected) Color.Black else Color.Gray, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(name, color = if (isSelected) Color.Black else Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
+private fun ClassItem(
+    name: String,
+    icon: ImageVector,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) SeverAccentMuted else SeverSurface,
+        border = BorderStroke(1.dp, if (isSelected) SeverAccent.copy(alpha = 0.5f) else SeverBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .width(86.dp)
+                .padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = name,
+                tint = if (isSelected) SeverAccent else SeverTextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = if (isSelected) SeverAccent else SeverTextSecondary,
+                maxLines = 1
+            )
         }
     }
 }
 
 @Composable
 private fun StartToggle(immediately: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().height(50.dp).background(SeverSurface, RoundedCornerShape(4.dp)).padding(4.dp)) {
-        Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (immediately) SeverAccent else Color.Transparent).clickable { onToggle(true) }, contentAlignment = Alignment.Center) {
-            Text("Immediately", color = if (immediately) Color.Black else Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
-        }
-        Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (!immediately) SeverAccent else Color.Transparent).clickable { onToggle(false) }, contentAlignment = Alignment.Center) {
-            Text("Schedule", color = if (!immediately) Color.Black else Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SeverSurface)
+            .border(1.dp, SeverBorder, RoundedCornerShape(12.dp))
+            .padding(4.dp)
+    ) {
+        listOf(true to "Start now", false to "Schedule").forEach { (value, label) ->
+            val selected = immediately == value
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (selected) SeverSurfaceElevated else Color.Transparent)
+                    .clickable { onToggle(value) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (selected) SeverTextPrimary else SeverTextTertiary
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ThreatLevelSelector(selectedLevel: String, onLevelSelected: (String) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().height(50.dp).background(SeverSurface, RoundedCornerShape(4.dp)).padding(4.dp)) {
-        val levels = listOf("ROUTINE", "IMPORTANT", "SERIOUS", "CRITICAL")
-        levels.forEach { level ->
+private fun ThreatLevelSelector(
+    selectedLevel: ThreatLevel,
+    onLevelSelected: (ThreatLevel) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ThreatLevel.entries.forEach { level ->
             val isSelected = selectedLevel == level
-            val levelColor = when (level) {
-                "ROUTINE" -> Color.Gray
-                "IMPORTANT" -> SeverAccent
-                "SERIOUS" -> Color(0xFFFFA500)
-                "CRITICAL" -> SeverWarning
-                else -> Color.Gray
+            val (activeColor, activeBg) = when (level) {
+                ThreatLevel.LOW -> SeverTextPrimary to SeverSurfaceElevated
+                ThreatLevel.ELEVATED -> SeverAccent to SeverAccentMuted
+                ThreatLevel.SEVERE -> SeverAmber to SeverAmberMuted
+                ThreatLevel.CRITICAL -> SeverWarning to SeverWarningMuted
             }
-            Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(if (isSelected) levelColor else Color.Transparent).clickable { onLevelSelected(level) }, contentAlignment = Alignment.Center) {
-                Text(level, color = if (isSelected) Color.Black else levelColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = JetbrainsMono)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) activeBg else SeverSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (isSelected) activeColor.copy(alpha = 0.55f) else SeverBorder,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onLevelSelected(level) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = level.displayLabel.lowercase().replaceFirstChar { it.uppercase() },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (isSelected) activeColor else SeverTextSecondary,
+                    maxLines = 1
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ConsequenceItem(text: String) {
-    Row(modifier = Modifier.padding(vertical = 4.dp)) {
-        Text("•", color = SeverAccent, modifier = Modifier.padding(end = 8.dp))
-        Text(text, color = Color.Gray, fontSize = 12.sp)
+private fun ConsequenceItem(text: String, level: ThreatLevel) {
+    val dotColor = when (level) {
+        ThreatLevel.CRITICAL -> SeverWarning
+        ThreatLevel.SEVERE -> SeverAmber
+        else -> SeverAccent
+    }
+    Row(
+        modifier = Modifier.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = SeverTextSecondary
+        )
     }
 }
 
@@ -611,71 +791,47 @@ fun TripleWheelPicker(
         if (selected3 !in items3 && items3.isNotEmpty()) onSelected3(items3.first())
     }
 
-    Box(modifier = Modifier.fillMaxWidth().height(120.dp).background(SeverSurface, RoundedCornerShape(8.dp)).border(1.dp, Color.Gray.copy(alpha = 0.2f), RoundedCornerShape(8.dp))) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(120.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SeverSurface)
+            .border(1.dp, SeverBorder, RoundedCornerShape(16.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .height(40.dp)
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SeverAccentMuted)
+                .border(1.dp, SeverAccent.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+        )
         Row(modifier = Modifier.fillMaxSize()) {
             WheelPicker(items = items1, selectedValue = selected1, modifier = Modifier.weight(1f), onItemSelected = onSelected1, isInfinite = isInfinite)
             WheelPicker(items = items2, selectedValue = selected2, modifier = Modifier.weight(1f), onItemSelected = onSelected2, isInfinite = isInfinite)
             WheelPicker(items = items3, selectedValue = selected3, modifier = Modifier.weight(1f), onItemSelected = onSelected3, isInfinite = isInfinite)
         }
-        Box(modifier = Modifier.fillMaxWidth().height(40.dp).align(Alignment.Center).background(SeverAccent.copy(alpha = 0.1f)).border(1.dp, SeverAccent.copy(alpha = 0.3f)))
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WheelPicker(
-    items: List<String>, 
-    selectedValue: String, 
-    modifier: Modifier = Modifier, 
-    onItemSelected: (String) -> Unit, 
+    items: List<String>,
+    selectedValue: String,
+    modifier: Modifier = Modifier,
+    onItemSelected: (String) -> Unit,
     isInfinite: Boolean = false
 ) {
-    val infiniteCount = 10000
-    val targetIndex = items.indexOf(selectedValue).coerceAtLeast(0)
-    val initialIndex = if (isInfinite && items.isNotEmpty()) {
-        val middle = (infiniteCount / 2)
-        val itemsSize = items.size.coerceAtLeast(1)
-        middle - (middle % itemsSize) + targetIndex
-    } else {
-        targetIndex
-    }
-    
-    val pagerState = rememberPagerState(initialPage = initialIndex, pageCount = { if (isInfinite && items.isNotEmpty()) infiniteCount else items.size })
-    
-    LaunchedEffect(selectedValue, items) {
-        if (items.isNotEmpty()) {
-            val currentIndex = pagerState.currentPage % items.size
-            val targetIndexInItems = items.indexOf(selectedValue).coerceAtLeast(0)
-            if (currentIndex != targetIndexInItems) {
-                val delta = targetIndexInItems - currentIndex
-                pagerState.animateScrollToPage(pagerState.currentPage + delta)
-            }
-        }
-    }
-
-    LaunchedEffect(pagerState.currentPage, items) {
-        if (items.isNotEmpty()) {
-            onItemSelected(items[pagerState.currentPage % items.size])
-        }
-    }
-
-    VerticalPager(state = pagerState, modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, pageSize = PageSize.Fixed(40.dp), contentPadding = PaddingValues(vertical = 40.dp)) { page ->
-        val itemIndex = if (items.isNotEmpty()) page % items.size else 0
-        val isSelected = if (items.isNotEmpty()) (pagerState.currentPage % items.size) == itemIndex else true
-        
-        Box(modifier = Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
-            if (items.isNotEmpty()) {
-                Text(
-                    text = items[itemIndex], 
-                    color = if (isSelected) SeverAccent else Color.Gray.copy(alpha = 0.5f), 
-                    fontSize = if (isSelected) 18.sp else 14.sp, 
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, 
-                    fontFamily = JetbrainsMono, 
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
+    com.thevercet.sever.ui.components.SeverWheelPicker(
+        items = items,
+        selectedValue = selectedValue,
+        modifier = modifier,
+        onItemSelected = onItemSelected,
+        isInfinite = isInfinite
+    )
 }
 
 @Preview

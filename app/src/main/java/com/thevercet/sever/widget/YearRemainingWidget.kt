@@ -2,11 +2,12 @@ package com.thevercet.sever.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -14,13 +15,18 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
-import androidx.glance.layout.*
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.thevercet.sever.R
-import java.util.Calendar
 
 class YearRemainingWidget : GlanceAppWidget() {
 
@@ -32,39 +38,42 @@ class YearRemainingWidget : GlanceAppWidget() {
 
     @Composable
     fun YearRemainingWidgetContent() {
-        val calendar = Calendar.getInstance()
-        val year = calendar.get(Calendar.YEAR)
-        val daysInYear = if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 366 else 365
-        val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
-        val daysRemaining = daysInYear - dayOfYear
+        val year = WidgetStyle.yearStats()
 
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
+                .background(ImageProvider(R.drawable.widget_background))
                 .clickable(actionRunCallback<RefreshAction>()),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = GlanceModifier
-                    .size(100.dp) // Fixed square size to ensure it remains a perfect square
-                    .background(ImageProvider(R.drawable.widget_background))
-                    .padding(8.dp),
+                    .fillMaxSize()
+                    .padding(10.dp),
                 horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
+                Image(
+                    provider = ImageProvider(R.drawable.sever_bold),
+                    contentDescription = null,
+                    modifier = GlanceModifier.size(14.dp),
+                    colorFilter = ColorFilter.tint(WidgetStyle.accent)
+                )
+                Spacer(modifier = GlanceModifier.height(4.dp))
                 Text(
-                    text = daysRemaining.toString(),
+                    text = year.daysRemaining.toString(),
                     style = TextStyle(
-                        color = ColorProvider(day = Color.White, night = Color.White),
+                        color = WidgetStyle.textPrimary,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Text(
-                    text = "DAYS LEFT",
+                    text = "days left",
                     style = TextStyle(
-                        color = ColorProvider(day = Color.Gray, night = Color.Gray),
-                        fontSize = 10.sp,
+                        color = WidgetStyle.textSecondary,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium
                     )
                 )

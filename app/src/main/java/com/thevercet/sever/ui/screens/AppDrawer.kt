@@ -2,28 +2,67 @@ package com.thevercet.sever.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.thevercet.sever.domain.model.AppInfo
+import com.thevercet.sever.ui.components.SeverSectionLabel
 import com.thevercet.sever.ui.components.shimmerBackground
-import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverAccentMuted
+import com.thevercet.sever.ui.theme.SeverBackground
+import com.thevercet.sever.ui.theme.SeverBorder
+import com.thevercet.sever.ui.theme.SeverDark
+import com.thevercet.sever.ui.theme.SeverSurface
+import com.thevercet.sever.ui.theme.SeverSurfaceElevated
+import com.thevercet.sever.ui.theme.SeverTextPrimary
+import com.thevercet.sever.ui.theme.SeverTextSecondary
+import com.thevercet.sever.ui.theme.SeverTextTertiary
+import com.thevercet.sever.ui.theme.SeverTheme
 import com.thevercet.sever.ui.viewmodel.AppDrawerViewModel
 
 @Composable
@@ -68,73 +107,83 @@ fun AppDrawerContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(Color.Black.copy(alpha = 0.6f)),
         contentAlignment = Alignment.Center
     ) {
-        Card(
+        Surface(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .fillMaxHeight(0.8f),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = SeverBackground),
-            border = BorderStroke(1.dp, SeverAccent)
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.82f),
+            shape = RoundedCornerShape(22.dp),
+            color = SeverBackground,
+            border = BorderStroke(1.dp, SeverBorder)
         ) {
             Column(
                 modifier = Modifier
-                    .padding(16.dp)
+                    .padding(20.dp)
                     .fillMaxSize()
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("APP SELECTION PROTOCOL", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        text = "Add apps",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SeverTextPrimary
+                    )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = SeverTextSecondary)
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Search Bar
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChanged,
-                    placeholder = { Text("SEARCH SYSTEM DIRECTORY...", fontSize = 12.sp) },
+                    placeholder = {
+                        Text(
+                            text = "Search installed apps",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SeverTextTertiary
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    trailingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                    colors = TextFieldDefaults.colors(
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    trailingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = SeverTextTertiary) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = SeverTextPrimary),
+                    colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = SeverSurface,
                         unfocusedContainerColor = SeverSurface,
-                        focusedIndicatorColor = SeverAccent,
-                        unfocusedIndicatorColor = Color.Transparent
+                        focusedBorderColor = SeverAccent.copy(alpha = 0.6f),
+                        unfocusedBorderColor = SeverBorder,
+                        cursorColor = SeverAccent
                     )
                 )
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                // App List
-                Text("AVAILABLE FOR PROTOCOL", fontSize = 12.sp, color = Color.Gray)
-                Spacer(modifier = Modifier.height(16.dp))
+                SeverSectionLabel(text = "Available")
+                Spacer(modifier = Modifier.height(10.dp))
                 if (isLoading) {
                     LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(10) { // Shimmer items
+                        items(8) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(60.dp)
-                                    .shimmerBackground(RoundedCornerShape(8.dp))
+                                    .height(58.dp)
+                                    .shimmerBackground(RoundedCornerShape(14.dp))
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(apps) { app ->
+                        items(apps, key = { it.packageName }) { app ->
                             AppDrawerListItem(
                                 app = app,
                                 isSelected = selectedApps.contains(app),
@@ -143,22 +192,27 @@ fun AppDrawerContent(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Confirm Button
                 Button(
                     onClick = onConfirm,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(8.dp),
+                        .height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SeverAccent,
-                        contentColor = Color.Black
+                        contentColor = SeverDark,
+                        disabledContainerColor = SeverSurfaceElevated,
+                        disabledContentColor = SeverTextTertiary
                     ),
                     enabled = selectedApps.isNotEmpty()
                 ) {
-                    Text("CONFIRM SEVERANCE", fontWeight = FontWeight.Bold)
+                    val label = if (selectedApps.isEmpty()) "Select apps" else "Add ${selectedApps.size} ${if (selectedApps.size == 1) "app" else "apps"}"
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
                 }
             }
         }
@@ -171,84 +225,83 @@ fun AppDrawerListItem(
     isSelected: Boolean,
     onAppToggled: () -> Unit
 ) {
-    Card(
+    Surface(
         onClick = onAppToggled,
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) SeverAccent.copy(alpha = 0.2f) else SeverSurface
-        ),
-        border = if (isSelected) BorderStroke(1.dp, SeverAccent) else null
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) SeverAccentMuted else SeverSurface,
+        border = BorderStroke(1.dp, if (isSelected) SeverAccent.copy(alpha = 0.45f) else SeverBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(app.icon)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = "App Icon",
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(16.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(SeverSurfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(app.icon)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = "App Icon",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(app.name, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                Text(app.category, color = Color.Gray, fontSize = 10.sp)
+                Text(
+                    text = app.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SeverTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = app.category,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SeverTextTertiary
+                )
             }
             Checkbox(
                 checked = isSelected,
                 onCheckedChange = { onAppToggled() },
                 colors = CheckboxDefaults.colors(
                     checkedColor = SeverAccent,
-                    uncheckedColor = Color.Gray
+                    checkmarkColor = SeverDark,
+                    uncheckedColor = SeverTextTertiary
                 )
             )
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
+@Preview(showBackground = true)
 @Composable
 fun AppDrawerPreview() {
     val apps = listOf(
-        AppInfo(name = "App 1", icon = null, packageName = "com.example.app1", category = "Games"),
-        AppInfo(name = "App 2", icon = null, packageName = "com.example.app2", category = "Productivity"),
-        AppInfo(name = "App 3", icon = null, packageName = "com.example.app3", category = "Social")
+        AppInfo(name = "Instagram", icon = null, packageName = "com.instagram.android", category = "Social"),
+        AppInfo(name = "YouTube", icon = null, packageName = "com.google.android.youtube", category = "Video"),
+        AppInfo(name = "Reddit", icon = null, packageName = "com.reddit.frontpage", category = "Social")
     )
-    val selectedApps = remember { mutableStateOf(setOf(apps[1])) }
-
-    AppDrawerContent(
-        onDismiss = {},
-        onConfirm = {},
-        searchQuery = "",
-        apps = apps,
-        selectedApps = selectedApps.value,
-        onSearchQueryChanged = {},
-        onAppToggled = { app ->
-            selectedApps.value = if (selectedApps.value.contains(app)) {
-                selectedApps.value - app
-            } else {
-                selectedApps.value + app
-            }
-        },
-        isLoading = false
-    )
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
-@Composable
-fun AppDrawerLoadingPreview() {
-    AppDrawerContent(
-        onDismiss = {},
-        onConfirm = {},
-        searchQuery = "",
-        apps = emptyList(),
-        selectedApps = emptySet(),
-        onSearchQueryChanged = {},
-        onAppToggled = {},
-        isLoading = true
-    )
+    val selected = remember { mutableStateOf(setOf(apps[1])) }
+    SeverTheme {
+        AppDrawerContent(
+            onDismiss = {},
+            onConfirm = {},
+            searchQuery = "",
+            apps = apps,
+            selectedApps = selected.value,
+            onSearchQueryChanged = {},
+            onAppToggled = { app ->
+                selected.value = if (app in selected.value) selected.value - app else selected.value + app
+            },
+            isLoading = false
+        )
+    }
 }

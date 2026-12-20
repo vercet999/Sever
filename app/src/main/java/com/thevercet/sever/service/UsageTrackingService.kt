@@ -46,6 +46,9 @@ class UsageTrackingService : AccessibilityService() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
+    @Inject
+    lateinit var judgeEventHandler: com.thevercet.sever.judge.engine.JudgeEventHandler
+
     private val job = SupervisorJob()
     private val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + job)
 
@@ -203,6 +206,16 @@ class UsageTrackingService : AccessibilityService() {
                     if (settingsRepository.showFailureNotifications.value) {
                         NotificationHelper.showSeveredNotification(applicationContext, app.appName)
                     }
+                    runCatching {
+                        judgeEventHandler.onAppSevered(
+                            packageName = app.packageName,
+                            appName = app.appName,
+                            cycleDate = com.thevercet.sever.util.DateUtils.localDayIndex(
+                                resetHour = settingsRepository.resetHour.value,
+                                resetMinute = settingsRepository.resetMinute.value
+                            )
+                        )
+                    }
                     showOverlay(packageName)
                     break
                 }
@@ -234,6 +247,16 @@ class UsageTrackingService : AccessibilityService() {
         warnedThresholds[cycleKey] = thresholdMinutes
         val remainingMinutes = ((remaining + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
         NotificationHelper.showUsageWarning(applicationContext, app.appName, remainingMinutes)
+        scope.launch {
+            runCatching {
+                judgeEventHandler.onAppLimitWarning(
+                    packageName = app.packageName,
+                    appName = app.appName,
+                    remainingMinutes = remainingMinutes,
+                    cycleKey = cycleKey
+                )
+            }
+        }
     }
 
     private fun maybeRefreshWidgets(force: Boolean = false) {
