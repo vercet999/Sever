@@ -5,28 +5,36 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.app.NotificationCompat
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.thevercet.sever.R
+import com.thevercet.sever.data.database.MonitoredApp
 import com.thevercet.sever.data.repository.MonitoredAppRepository
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.ui.MainActivity
 import com.thevercet.sever.ui.OverlayActivity
-import com.thevercet.sever.workers.ResetUsageWorker
+import com.thevercet.sever.util.NotificationHelper
+import com.thevercet.sever.util.UsageMath
+import com.thevercet.sever.widget.WidgetUpdateScheduler
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import java.util.Calendar
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -38,24 +46,35 @@ class UsageTrackingService : AccessibilityService() {
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
-    @Inject
-    lateinit var workManager: WorkManager
-
     private val job = SupervisorJob()
-    private val scope = CoroutineScope(Dispatchers.IO + job)
+    private val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + job)
 
+    @Volatile
     private var currentlyTrackedApp: String? = null
+
+    @Volatile
     private var trackingJob: Job? = null
+    private var screenReceiverRegistered = false
+    private var lastOverlayPackage: String? = null
+    private var lastOverlayTimeMs: Long = 0L
+    private var lastWidgetRefreshMs: Long = 0L
+    private val warnedThresholds = mutableMapOf<String, Int>()
     private lateinit var sharedPreferences: SharedPreferences
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                stopTrackingCurrentApp()
+            }
+        }
+    }
 
     companion object {
         private const val CHANNEL_ID = "UsageTrackingServiceChannel"
         private const val NOTIFICATION_ID = 1
         private const val PREFS_NAME = "UsageTrackingServicePrefs"
-        private const val KEY_TRACKed_APP = "trackedApp"
-        private const val KEY_LAST_SCHEDULED_HOUR = "lastScheduledHour"
-        private const val KEY_LAST_SCHEDULED_MINUTE = "lastScheduledMinute"
-        private const val RESET_WORK_NAME = "resetUsageWork"
+        private const val KEY_TRACKED_APP = "trackedApp"
+        private const val OVERLAY_LAUNCH_THROTTLE_MS = 1000L
 
         private val _instance = MutableStateFlow<UsageTrackingService?>(null)
         val instance = _instance.asStateFlow()
@@ -65,7 +84,6 @@ class UsageTrackingService : AccessibilityService() {
         super.onCreate()
         sharedPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         createNotificationChannel()
-        observeSettingsAndScheduleReset()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -76,75 +94,163 @@ class UsageTrackingService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         _instance.value = this
+        registerScreenReceiver()
         restoreTrackedApp()
     }
 
+    private fun registerScreenReceiver() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenReceiver, filter)
+        }
+        screenReceiverRegistered = true
+    }
+
+    private fun unregisterScreenReceiver() {
+        if (!screenReceiverRegistered) return
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: IllegalArgumentException) {
+            // Already unregistered.
+        }
+        screenReceiverRegistered = false
+    }
+
     private fun restoreTrackedApp() {
-        currentlyTrackedApp = sharedPreferences.getString(KEY_TRACKed_APP, null)
-        currentlyTrackedApp?.let {
-            scope.launch {
-                if (isMonitored(it)) {
-                    startTrackingApp(it)
-                }
+        val packageName = sharedPreferences.getString(KEY_TRACKED_APP, null) ?: return
+        scope.launch {
+            if (!isScreenInteractive()) {
+                clearTrackedAppPref()
+                return@launch
+            }
+
+            val activePackage = try {
+                rootInActiveWindow?.packageName?.toString()
+            } catch (_: Exception) {
+                null
+            }
+            if (activePackage != null && activePackage != packageName) {
+                clearTrackedAppPref()
+                return@launch
+            }
+
+            val app = repository.getApp(packageName)
+            when {
+                app == null -> clearTrackedAppPref()
+                isAppBlockedNow(app) -> showOverlay(packageName)
+                else -> startTrackingApp(packageName)
             }
         }
+    }
+
+    private fun isAppBlockedNow(app: MonitoredApp): Boolean {
+        return UsageMath.isLimitReached(app.usageToday, app.dailyLimit) || settingsRepository.isLockdownActive()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val packageName = event.packageName?.toString() ?: return
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val packageName = event.packageName?.toString() ?: return
 
-            scope.launch {
-                val app = repository.getApp(packageName)
+        scope.launch {
+            val app = repository.getApp(packageName)
 
-                if (app != null) {
-                    val timeLimitExceeded = app.usageToday >= app.dailyLimit
-                    if (timeLimitExceeded) {
-                        showOverlay(packageName)
-                        stopTrackingCurrentApp()
-                    } else {
-                        if (packageName != currentlyTrackedApp) {
-                            stopTrackingCurrentApp()
-                            startTrackingApp(packageName)
-                        }
-                    }
-                } else {
+            if (app != null) {
+                if (isAppBlockedNow(app)) {
                     stopTrackingCurrentApp()
+                    showOverlay(packageName)
+                } else if (packageName != currentlyTrackedApp) {
+                    stopTrackingCurrentApp()
+                    startTrackingApp(packageName)
                 }
+            } else {
+                stopTrackingCurrentApp()
             }
         }
-    }
-
-    private suspend fun isMonitored(packageName: String): Boolean {
-        val app = repository.getApp(packageName)
-        return app != null && app.usageToday < app.dailyLimit
     }
 
     private fun startTrackingApp(packageName: String) {
+        trackingJob?.cancel()
         currentlyTrackedApp = packageName
-        sharedPreferences.edit().putString(KEY_TRACKed_APP, packageName).apply()
-        trackingJob = scope.launch {
-            val app = repository.getApp(packageName) ?: return@launch
+        sharedPreferences.edit().putString(KEY_TRACKED_APP, packageName).apply()
 
-            var usage = app.usageToday
-            while (isActive && usage < app.dailyLimit) {
+        val job = scope.launch {
+            var lastTick = SystemClock.elapsedRealtime()
+            while (isActive && currentlyTrackedApp == packageName) {
                 delay(1000)
-                usage += 1000
-                repository.updateApp(app.copy(usageToday = usage))
+                if (!isScreenInteractive()) break
 
-                val updatedApp = repository.getApp(packageName)
-                if (updatedApp != null) {
-                    usage = updatedApp.usageToday
+                val now = SystemClock.elapsedRealtime()
+                val delta = now - lastTick
+                lastTick = now
+                if (delta <= 0L) continue
+
+                val app = repository.getApp(packageName) ?: break
+                if (settingsRepository.isLockdownActive() || UsageMath.isLimitReached(app.usageToday, app.dailyLimit)) {
+                    showOverlay(packageName)
+                    break
+                }
+
+                val newUsage = UsageMath.advanceUsage(app.usageToday, delta, app.dailyLimit)
+                repository.updateApp(app.copy(usageToday = newUsage))
+                maybeWarnAboutUsage(app, newUsage)
+                maybeRefreshWidgets()
+
+                if (UsageMath.isLimitReached(newUsage, app.dailyLimit)) {
+                    maybeRefreshWidgets(force = true)
+                    if (settingsRepository.showFailureNotifications.value) {
+                        NotificationHelper.showSeveredNotification(applicationContext, app.appName)
+                    }
+                    showOverlay(packageName)
+                    break
                 }
             }
 
-            if (usage >= app.dailyLimit) {
-                showOverlay(packageName)
+            if (currentlyTrackedApp == packageName) {
+                currentlyTrackedApp = null
+                clearTrackedAppPref()
             }
+        }
+        trackingJob = job
+        job.invokeOnCompletion {
+            if (trackingJob === job) trackingJob = null
         }
     }
 
+    private fun maybeWarnAboutUsage(app: MonitoredApp, newUsage: Long) {
+        if (!settingsRepository.usageWarnings.value) return
+        val remaining = app.dailyLimit - newUsage
+        val thresholdMinutes = when {
+            remaining <= 0L -> return
+            remaining <= 60_000L -> 1
+            remaining <= 5 * 60_000L -> 5
+            else -> return
+        }
+        val cycleKey = "${app.packageName}:${app.lastResetDate}"
+        val lastWarned = warnedThresholds[cycleKey]
+        if (lastWarned == thresholdMinutes || lastWarned == 1) return
+        warnedThresholds[cycleKey] = thresholdMinutes
+        val remainingMinutes = ((remaining + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+        NotificationHelper.showUsageWarning(applicationContext, app.appName, remainingMinutes)
+    }
+
+    private fun maybeRefreshWidgets(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastWidgetRefreshMs < 30_000L) return
+        lastWidgetRefreshMs = now
+        WidgetUpdateScheduler.refreshNow(applicationContext)
+    }
+
     private fun showOverlay(packageName: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (packageName == lastOverlayPackage && now - lastOverlayTimeMs < OVERLAY_LAUNCH_THROTTLE_MS) {
+            return
+        }
+        lastOverlayPackage = packageName
+        lastOverlayTimeMs = now
+
         scope.launch {
             withContext(Dispatchers.Main) {
                 val intent = Intent(this@UsageTrackingService, OverlayActivity::class.java).apply {
@@ -156,62 +262,23 @@ class UsageTrackingService : AccessibilityService() {
         }
     }
 
-    private fun observeSettingsAndScheduleReset() {
-        scope.launch {
-            combine(
-                settingsRepository.resetHour,
-                settingsRepository.resetMinute
-            ) { hour, minute ->
-                Pair(hour, minute)
-            }.collect { (hour, minute) ->
-                scheduleDailyReset(hour, minute)
-            }
-        }
-    }
-
-    private fun scheduleDailyReset(hour: Int, minute: Int) {
-        val lastHour = sharedPreferences.getInt(KEY_LAST_SCHEDULED_HOUR, -1)
-        val lastMinute = sharedPreferences.getInt(KEY_LAST_SCHEDULED_MINUTE, -1)
-
-        val policy = if (lastHour == hour && lastMinute == minute) {
-            ExistingPeriodicWorkPolicy.KEEP
-        } else {
-            sharedPreferences.edit()
-                .putInt(KEY_LAST_SCHEDULED_HOUR, hour)
-                .putInt(KEY_LAST_SCHEDULED_MINUTE, minute)
-                .apply()
-            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE
-        }
-
-        val now = Calendar.getInstance()
-        val target = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-
-        if (target.before(now)) {
-            target.add(Calendar.DAY_OF_YEAR, 1)
-        }
-
-        val initialDelay = target.timeInMillis - now.timeInMillis
-
-        val resetRequest = PeriodicWorkRequestBuilder<ResetUsageWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(initialDelay, TimeUnit.MILLISECONDS)
-            .build()
-
-        workManager.enqueueUniquePeriodicWork(
-            RESET_WORK_NAME,
-            policy,
-            resetRequest
-        )
-    }
-
     private fun stopTrackingCurrentApp() {
         trackingJob?.cancel()
+        trackingJob = null
         currentlyTrackedApp = null
-        sharedPreferences.edit().remove(KEY_TRACKed_APP).apply()
+        if (::sharedPreferences.isInitialized) {
+            clearTrackedAppPref()
+        }
+        maybeRefreshWidgets()
+    }
+
+    private fun clearTrackedAppPref() {
+        sharedPreferences.edit().remove(KEY_TRACKED_APP).apply()
+    }
+
+    private fun isScreenInteractive(): Boolean {
+        val powerManager = getSystemService(PowerManager::class.java)
+        return powerManager?.isInteractive ?: true
     }
 
     override fun onInterrupt() {
@@ -221,7 +288,9 @@ class UsageTrackingService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         _instance.value = null
-        job.cancel()
+        stopTrackingCurrentApp()
+        unregisterScreenReceiver()
+        scope.cancel()
     }
 
     private fun createNotificationChannel() {

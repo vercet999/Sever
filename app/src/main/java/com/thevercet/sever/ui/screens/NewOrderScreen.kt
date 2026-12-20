@@ -47,13 +47,13 @@ fun NewOrderScreen(
     // We delegate the UI and logic to NewOrderContent to avoid ViewModel instantiation issues in Previews.
     NewOrderContent(
         onNavigateBack = onNavigateBack,
-        onIssueDirective = { title, description, category, threatLevel, startImmediately, deadlineDateTime ->
+        onIssueDirective = { title, description, category, threatLevel, startTime, deadlineDateTime ->
             viewModel.issueDirective(
                 title = title,
                 description = description,
                 category = category,
                 threatLevelStr = threatLevel,
-                startImmediately = startImmediately,
+                startTime = startTime,
                 deadlineDateTime = deadlineDateTime
             )
         }
@@ -64,7 +64,7 @@ fun NewOrderScreen(
 @Composable
 fun NewOrderContent(
     onNavigateBack: () -> Unit,
-    onIssueDirective: (String, String, String, String, Boolean, Long) -> Unit
+    onIssueDirective: (String, String, String, String, Long, Long) -> Unit
 ) {
     val currentCalendar = remember { Calendar.getInstance() }
     val curYear = currentCalendar.get(Calendar.YEAR)
@@ -85,6 +85,7 @@ fun NewOrderContent(
     var title by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var showNoteField by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(false) }
     var selectedClass by remember { mutableStateOf("Physical") }
     var threatLevel by remember { mutableStateOf("IMPORTANT") }
     
@@ -268,6 +269,36 @@ fun NewOrderContent(
     val availableDeadlineMonths = monthList
     val availableDeadlineYears = listOf(curYear.toString(), (curYear + 1).toString())
 
+    if (showHelpDialog) {
+        AlertDialog(
+            onDismissRequest = { showHelpDialog = false },
+            containerColor = SeverSurface,
+            title = {
+                Text(
+                    "ISSUE A DIRECTIVE",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetbrainsMono
+                )
+            },
+            text = {
+                Text(
+                    "Directives are commitments tracked over time. Choose a category and threat level, then either start immediately or schedule a future start.\n\n" +
+                        "Once active, submit a daily report from the briefing room. You get one report per day. Missing a day or failing at the deadline triggers the consequences listed for that threat level, including discipline score and screen-time penalties.\n\n" +
+                        "Judgement mode changes the tone of system messages only; outcomes stay the same.",
+                    color = Color.Gray,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelpDialog = false }) {
+                    Text("GOT IT", color = SeverAccent, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -286,7 +317,7 @@ fun NewOrderContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { /* Help */ }) {
+                    IconButton(onClick = { showHelpDialog = true }) {
                         Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "Help", tint = Color.White)
                     }
                 },
@@ -424,14 +455,25 @@ fun NewOrderContent(
             item {
                 Button(
                     onClick = {
+                        val startDateTime = if (startImmediately) {
+                            System.currentTimeMillis()
+                        } else {
+                            getTimestamp(
+                                selectedStartMonth,
+                                selectedStartDay,
+                                computedStartYear,
+                                selectedStartTime,
+                                monthList
+                            )
+                        }
                         val deadlineDateTime = getTimestamp(selectedMonth, selectedDay, selectedYear, null, monthList)
-                        
+
                         onIssueDirective(
                             title,
                             note,
                             selectedClass,
                             threatLevel,
-                            startImmediately,
+                            startDateTime,
                             deadlineDateTime
                         )
                         onNavigateBack()

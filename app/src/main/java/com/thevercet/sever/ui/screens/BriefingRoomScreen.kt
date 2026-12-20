@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import com.thevercet.sever.data.local.ThreatLevel
 import com.thevercet.sever.data.local.DirectiveClass
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
+import com.thevercet.sever.util.DateUtils
 import kotlinx.coroutines.delay
 
 @Composable
@@ -70,6 +72,7 @@ fun BriefingRoomContent(
         DirectiveStatus.FAILED -> SeverWarning
         DirectiveStatus.COMPLETED -> SeverAccent
     }
+    val reportedToday = directive.lastReportDay == DateUtils.localDayIndex()
 
     Scaffold(
         topBar = {
@@ -112,15 +115,20 @@ fun BriefingRoomContent(
                 ) {
                     Button(
                         onClick = onNavigateToDailyReport,
+                        enabled = !reportedToday,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SeverAccent),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SeverAccent,
+                            disabledContainerColor = Color.DarkGray,
+                            disabledContentColor = Color.Gray
+                        ),
                         shape = RoundedCornerShape(4.dp)
                     ) {
                         Text(
-                            "SUBMIT REPORT",
-                            color = Color.Black,
+                            if (reportedToday) "REPORT SUBMITTED TODAY" else "SUBMIT REPORT",
+                            color = if (reportedToday) Color.Gray else Color.Black,
                             fontWeight = FontWeight.Bold,
                             fontFamily = JetbrainsMono
                         )

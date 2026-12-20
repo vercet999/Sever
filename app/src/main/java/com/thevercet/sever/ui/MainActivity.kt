@@ -1,8 +1,11 @@
 package com.thevercet.sever.ui
 
+import android.content.ComponentName
 import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -10,14 +13,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -26,9 +27,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.service.UsageTrackingService
+import com.thevercet.sever.util.LockPolicy
 import com.thevercet.sever.ui.screens.*
 import com.thevercet.sever.ui.theme.SeverBackground
 import com.thevercet.sever.ui.theme.SeverTheme
@@ -44,39 +45,38 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installSplashScreen()
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             SeverTheme {
-                val systemUiController = rememberSystemUiController()
-                SideEffect {
-                    systemUiController.setSystemBarsColor(
-                        color = Color.Transparent,
-                        darkIcons = false
-                    )
-                }
-
-                var isLocked by remember { mutableStateOf(false) }
-                val biometricLockEnabled by settingsRepository.biometricLock.collectAsState()
-                val savedPasscode by settingsRepository.passcode.collectAsState()
+                var isLocked by remember { mutableStateOf(shouldLockNow()) }
+                val savedPasscodeHash by settingsRepository.passcodeHash.collectAsState()
                 val resetStartTime by settingsRepository.passcodeResetStart.collectAsState()
 
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
+                    fun refreshLockState() {
+                        if (shouldLockNow()) {
+                            isLocked = true
+                        }
+                    }
+
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_RESUME) {
-                            val isResetActive = resetStartTime > 0
-                            if (biometricLockEnabled || isResetActive) {
-                                val lastActive = settingsRepository.getLastActiveTime()
-                                val currentTime = System.currentTimeMillis()
-                                if (isResetActive || currentTime - lastActive > 15 * 60 * 1000) {
-                                    isLocked = true
-                                }
-                            }
-                        } else if (event == Lifecycle.Event.ON_PAUSE) {
-                            settingsRepository.setLastActiveTime(System.currentTimeMillis())
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> refreshLockState()
+                            Lifecycle.Event.ON_PAUSE ->
+                                settingsRepository.setLastActiveTime(System.currentTimeMillis())
+                            else -> Unit
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
+                    // Covers compositions that happen after ON_RESUME has already fired
+                    // (e.g. cold start), so the lock cannot be skipped on launch.
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                        refreshLockState()
+                    }
                     onDispose {
                         lifecycleOwner.lifecycle.removeObserver(observer)
                     }
@@ -85,13 +85,12 @@ class MainActivity : FragmentActivity() {
                 if (isLocked) {
                     LockScreen(
                         onUnlockSuccess = { isLocked = false },
-                        passcode = savedPasscode,
+                        passcodeHash = savedPasscodeHash,
                         resetStartTime = resetStartTime,
                         onStartReset = { settingsRepository.startPasscodeResetCountdown() },
-                        onCompleteReset = {
+                        onSetNewPasscode = { newPasscode ->
                             settingsRepository.clearPasscodeResetCountdown()
-                            settingsRepository.setPasscode(null)
-                            settingsRepository.setBiometricLock(false)
+                            settingsRepository.setPasscode(newPasscode)
                             isLocked = false
                         }
                     )
@@ -109,15 +108,24 @@ class MainActivity : FragmentActivity() {
                         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                     }
 
-                    val startDestination = if (isAccessibilityEnabled) "monitor" else "onboarding"
+                    val startDestination = remember { if (isAccessibilityEnabled) "monitor" else "onboarding" }
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
+
+                    LaunchedEffect(isAccessibilityEnabled) {
+                        if (isAccessibilityEnabled && navController.currentDestination?.route == "onboarding") {
+                            navController.navigate("monitor") {
+                                popUpTo("onboarding") { inclusive = true }
+                            }
+                        }
+                    }
 
                     val routeOrder = listOf("widgets", "directives", "monitor", "blocklist", "settings")
                     
                     fun getRouteIndex(route: String?): Int {
                         val baseRoute = route?.substringBefore("/") ?: return 2
                         if (baseRoute == "monitored_apps") return 4
+                        if (baseRoute == "severances") return 4
                         if (baseRoute == "briefing_room") return 1 // Directives tab index
                         val index = routeOrder.indexOf(baseRoute)
                         return if (index != -1) index else 2
@@ -163,11 +171,15 @@ class MainActivity : FragmentActivity() {
                             }
                             composable("settings") {
                                 SettingsScreen(
-                                    onNavigateToMonitoredApps = { navController.navigate("monitored_apps") }
+                                    onNavigateToMonitoredApps = { navController.navigate("monitored_apps") },
+                                    onNavigateToSeverances = { navController.navigate("severances") }
                                 )
                             }
                             composable("monitored_apps") {
                                 MonitoredAppsScreen(onNavigateBack = { navController.popBackStack() })
+                            }
+                            composable("severances") {
+                                SeverancesScreen(onNavigateBack = { navController.popBackStack() })
                             }
                             composable("widgets") {
                                 WidgetScreen()
@@ -247,11 +259,21 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private fun shouldLockNow(): Boolean = LockPolicy.shouldLockOnForeground(
+        isResetActive = settingsRepository.passcodeResetStart.value > 0,
+        biometricEnabled = settingsRepository.biometricLock.value,
+        lastActiveTime = settingsRepository.getLastActiveTime()
+    )
+
     private fun isAccessibilityServiceEnabled(): Boolean {
-        val serviceName = UsageTrackingService::class.java.canonicalName ?: return false
-        val service = "$packageName/$serviceName"
-        val enabledServices =
-            Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-        return enabledServices?.contains(service) == true
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val expectedClass = UsageTrackingService::class.java.name
+        return enabledServices.split(':').any { entry ->
+            val component = ComponentName.unflattenFromString(entry.trim()) ?: return@any false
+            component.packageName == packageName && component.className == expectedClass
+        }
     }
 }

@@ -20,12 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thevercet.sever.data.local.Directive
 import com.thevercet.sever.data.local.DirectiveClass
-import com.thevercet.sever.data.local.DirectiveEntity
 import com.thevercet.sever.data.local.DirectiveStatus
 import com.thevercet.sever.data.local.ThreatLevel
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
+import com.thevercet.sever.util.DateUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,8 +44,9 @@ fun DailyReportScreen(
         directive = directive,
         onNavigateBack = onNavigateBack,
         onSubmitReport = { success ->
-            viewModel.submitDailyReport(directiveId, success)
-            onNavigateBack()
+            viewModel.submitDailyReport(directiveId, success) { ok ->
+                if (ok) onNavigateBack()
+            }
         }
     )
 }
@@ -52,9 +54,10 @@ fun DailyReportScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DailyReportContent(
-    directive: DirectiveEntity?,
+    directive: Directive?,
     onNavigateBack: () -> Unit,
-    onSubmitReport: (Boolean) -> Unit
+    onSubmitReport: (Boolean) -> Unit,
+    todayReportIndex: Long = DateUtils.localDayIndex()
 ) {
     var reportSuccess by remember { mutableStateOf<Boolean?>(null) }
 
@@ -64,6 +67,12 @@ fun DailyReportContent(
         }
         return
     }
+
+    val now = System.currentTimeMillis()
+    val alreadyReportedToday = directive.lastReportDay == todayReportIndex
+    val isReportable = directive.status == DirectiveStatus.ACTIVE &&
+        !alreadyReportedToday &&
+        now <= directive.deadline
 
     Scaffold(
         topBar = {
@@ -145,32 +154,58 @@ fun DailyReportContent(
 
             Spacer(modifier = Modifier.height(48.dp))
 
-            Text(
-                "DID YOU HONOUR THIS DIRECTIVE TODAY?",
-                color = Color.Gray,
-                fontFamily = JetbrainsMono,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
+            if (isReportable) {
+                Text(
+                    "DID YOU HONOUR THIS DIRECTIVE TODAY?",
+                    color = Color.Gray,
+                    fontFamily = JetbrainsMono,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
 
-            Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
-            // Selection Buttons
-            ReportOptionButton(
-                text = "CONFIRM - DIRECTIVE HONOURED",
-                isSelected = reportSuccess == true,
-                selectedColor = SeverAccent,
-                onClick = { reportSuccess = true }
-            )
+                // Selection Buttons
+                ReportOptionButton(
+                    text = "CONFIRM - DIRECTIVE HONOURED",
+                    isSelected = reportSuccess == true,
+                    selectedColor = SeverAccent,
+                    onClick = { reportSuccess = true }
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            ReportOptionButton(
-                text = "REPORT FAILURE",
-                isSelected = reportSuccess == false,
-                selectedColor = SeverWarning,
-                onClick = { reportSuccess = false }
-            )
+                ReportOptionButton(
+                    text = "REPORT FAILURE",
+                    isSelected = reportSuccess == false,
+                    selectedColor = SeverWarning,
+                    onClick = { reportSuccess = false }
+                )
+            } else {
+                val unavailableMessage = when {
+                    alreadyReportedToday -> "TODAY'S REPORT HAS ALREADY BEEN SUBMITTED"
+                    directive.status != DirectiveStatus.ACTIVE ->
+                        "REPORT UNAVAILABLE: DIRECTIVE IS ${directive.status.name}"
+                    else -> "REPORT UNAVAILABLE: DEADLINE HAS PASSED"
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, SeverWarning.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .background(SeverWarning.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        unavailableMessage,
+                        color = SeverWarning,
+                        fontFamily = JetbrainsMono,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(48.dp))
             HorizontalDivider(color = Color.Gray.copy(alpha = 0.2f), thickness = 1.dp)
@@ -237,8 +272,10 @@ fun DailyReportContent(
             // Submit Button
             Button(
                 onClick = {
-                    reportSuccess?.let { success ->
-                        onSubmitReport(success)
+                    if (isReportable) {
+                        reportSuccess?.let { success ->
+                            onSubmitReport(success)
+                        }
                     }
                 },
                 modifier = Modifier
@@ -249,7 +286,7 @@ fun DailyReportContent(
                     contentColor = Color.Black
                 ),
                 shape = RoundedCornerShape(4.dp),
-                enabled = reportSuccess != null
+                enabled = isReportable && reportSuccess != null
             ) {
                 Text(
                     "SUBMIT REPORT",
@@ -303,7 +340,7 @@ fun ReportOptionButton(
 @Preview
 @Composable
 fun DailyReportScreenPreview() {
-    val sampleDirective = DirectiveEntity(
+    val sampleDirective = Directive(
         id = 4,
         title = "Reading Protocol",
         description = "Read 30 pages of non-fiction. No interruptions. Digital devices powered down.",

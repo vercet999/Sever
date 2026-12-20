@@ -7,7 +7,10 @@ import android.provider.Settings
 import androidx.biometric.BiometricManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.thevercet.sever.data.repository.MonitoredAppRepository
 import com.thevercet.sever.data.repository.SettingsRepository
+import com.thevercet.sever.domain.model.JudgementMode
+import com.thevercet.sever.widget.WidgetUpdateScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,10 +24,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class JudgementMode {
-    STANDARD, RUTHLESS
-}
-
 data class SettingsUiState(
     val resetHour: Int = 0,
     val resetMinute: Int = 0,
@@ -32,26 +31,73 @@ data class SettingsUiState(
     val showFailureOnWidgets: Boolean = true,
     val showFailureNotifications: Boolean = true,
     val biometricLock: Boolean = false,
-    val deviceAdminPrivileges: Boolean = false,
     val realityChecks: Boolean = true,
-    val usageWarnings: Boolean = true
+    val usageWarnings: Boolean = true,
+    val yearCountdownEnabled: Boolean = false,
+    val defaultDailyCapMinutes: Int = SettingsRepository.DEFAULT_DAILY_CAP_MINUTES
+)
+
+private data class CoreSettings(
+    val resetHour: Int,
+    val resetMinute: Int,
+    val biometricLock: Boolean,
+    val judgementMode: JudgementMode,
+    val showFailureOnWidgets: Boolean
+)
+
+private data class SignalSettings(
+    val showFailureNotifications: Boolean,
+    val realityChecks: Boolean,
+    val usageWarnings: Boolean,
+    val yearCountdownEnabled: Boolean,
+    val defaultDailyCapMinutes: Int
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
+    private val monitoredAppRepository: MonitoredAppRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val coreSettings = combine(
         settingsRepository.resetHour,
         settingsRepository.resetMinute,
-        settingsRepository.biometricLock
-    ) { resetHour, resetMinute, biometricLock ->
+        settingsRepository.biometricLock,
+        settingsRepository.judgementMode,
+        settingsRepository.showFailureOnWidgets
+    ) { resetHour, resetMinute, biometricLock, judgementMode, showFailureOnWidgets ->
+        CoreSettings(resetHour, resetMinute, biometricLock, judgementMode, showFailureOnWidgets)
+    }
+
+    private val signalSettings = combine(
+        settingsRepository.showFailureNotifications,
+        settingsRepository.realityChecks,
+        settingsRepository.usageWarnings,
+        settingsRepository.yearCountdownEnabled,
+        settingsRepository.defaultDailyCapMinutes
+    ) { showFailureNotifications, realityChecks, usageWarnings, yearCountdownEnabled, defaultDailyCapMinutes ->
+        SignalSettings(
+            showFailureNotifications = showFailureNotifications,
+            realityChecks = realityChecks,
+            usageWarnings = usageWarnings,
+            yearCountdownEnabled = yearCountdownEnabled,
+            defaultDailyCapMinutes = defaultDailyCapMinutes
+        )
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(coreSettings, signalSettings) { core, signals ->
         SettingsUiState(
-            resetHour = resetHour,
-            resetMinute = resetMinute,
-            biometricLock = biometricLock
+            resetHour = core.resetHour,
+            resetMinute = core.resetMinute,
+            judgementMode = core.judgementMode,
+            showFailureOnWidgets = core.showFailureOnWidgets,
+            showFailureNotifications = signals.showFailureNotifications,
+            biometricLock = core.biometricLock,
+            realityChecks = signals.realityChecks,
+            usageWarnings = signals.usageWarnings,
+            yearCountdownEnabled = signals.yearCountdownEnabled,
+            defaultDailyCapMinutes = signals.defaultDailyCapMinutes
         )
     }.stateIn(
         scope = viewModelScope,
@@ -72,20 +118,51 @@ class SettingsViewModel @Inject constructor(
     val requestBiometricVerification = _requestBiometricVerification.asSharedFlow()
 
     fun setResetTime(hour: Int, minute: Int) {
+        settingsRepository.setResetTime(hour, minute)
+    }
+
+    fun setJudgementMode(mode: JudgementMode) {
+        settingsRepository.setJudgementMode(mode)
+    }
+
+    fun setShowFailureOnWidgets(enabled: Boolean) {
+        settingsRepository.setShowFailureOnWidgets(enabled)
+    }
+
+    fun setShowFailureNotifications(enabled: Boolean) {
+        settingsRepository.setShowFailureNotifications(enabled)
+    }
+
+    fun setRealityChecks(enabled: Boolean) {
+        settingsRepository.setRealityChecks(enabled)
+    }
+
+    fun setUsageWarnings(enabled: Boolean) {
+        settingsRepository.setUsageWarnings(enabled)
+    }
+
+    fun setYearCountdownEnabled(enabled: Boolean) {
+        settingsRepository.setYearCountdownEnabled(enabled)
+    }
+
+    fun setDefaultDailyCapMinutes(minutes: Int) {
+        val safeMinutes = minutes.coerceIn(1, 1440)
+        settingsRepository.setDefaultDailyCapMinutes(safeMinutes)
         viewModelScope.launch {
-            settingsRepository.setResetTime(hour, minute)
+            monitoredAppRepository.setAllDailyLimits(safeMinutes * 60_000L)
+            WidgetUpdateScheduler.refreshNow(context)
         }
     }
 
     fun onBiometricLockToggled(enabled: Boolean) {
         if (enabled) {
             _passcodeVerificationMode.value = false
-            
+
             val biometricManager = BiometricManager.from(context)
             val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
-            
+
             val authStatus = biometricManager.canAuthenticate(authenticators)
-            
+
             if (authStatus == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
                 val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
@@ -101,8 +178,13 @@ class SettingsViewModel @Inject constructor(
                 checkPasscodeAndEnable()
             }
         } else {
-            _passcodeVerificationMode.value = true
-            _showPasscodeDialog.value = true
+            if (settingsRepository.hasPasscode()) {
+                _passcodeVerificationMode.value = true
+                _showPasscodeDialog.value = true
+            } else {
+                // No passcode exists to verify; allow disabling the lock directly.
+                settingsRepository.setBiometricLock(false)
+            }
         }
     }
 
@@ -111,17 +193,33 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun checkPasscodeAndEnable() {
-        if (settingsRepository.passcode.value.isNullOrEmpty()) {
+        if (!settingsRepository.hasPasscode()) {
             _showPasscodeDialog.value = true
         } else {
             settingsRepository.setBiometricLock(true)
         }
     }
 
-    fun onBiometricVerificationFailed() {}
+    /**
+     * Re-checks biometric availability after the user returns from system enrollment.
+     * If enrollment succeeded, ask for verification before enabling the lock.
+     */
+    fun onBiometricEnrollmentReturned() {
+        val authStatus = BiometricManager.from(context)
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        if (authStatus == BiometricManager.BIOMETRIC_SUCCESS) {
+            viewModelScope.launch { _requestBiometricVerification.emit(Unit) }
+        } else {
+            settingsRepository.setBiometricLock(false)
+        }
+    }
+
+    fun onBiometricVerificationFailed() {
+        settingsRepository.setBiometricLock(false)
+    }
 
     fun verifyPasscode(input: String): Boolean {
-        return input == settingsRepository.passcode.value
+        return settingsRepository.verifyPasscode(input)
     }
 
     fun onPasscodeConfirmed(code: String) {
@@ -139,7 +237,7 @@ class SettingsViewModel @Inject constructor(
         _showPasscodeDialog.value = false
         _passcodeVerificationMode.value = false
     }
-    
+
     fun setBiometricLock(enabled: Boolean) {
         onBiometricLockToggled(enabled)
     }

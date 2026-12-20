@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.thevercet.sever.ui.components.DailyLimitDialog
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.MonitorViewModel
 import com.thevercet.sever.ui.viewmodel.MonitoredApp
@@ -29,10 +31,26 @@ fun MonitoredAppsScreen(
     viewModel: MonitorViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    var editingApp by remember { mutableStateOf<MonitoredApp?>(null) }
+
+    editingApp?.let { app ->
+        val currentMinutes = (app.dailyLimitMillis / 60_000L).toInt().coerceAtLeast(1)
+        DailyLimitDialog(
+            title = "DAILY LIMIT",
+            currentLimitMinutes = currentMinutes,
+            description = "Daily usage limit for ${app.name}.",
+            onDismiss = { editingApp = null },
+            onConfirm = { minutes ->
+                viewModel.updateAppLimit(app.packageName, minutes)
+                editingApp = null
+            }
+        )
+    }
 
     MonitoredAppsScreenContent(
         monitoredApps = state.monitoredApps,
         onRemoveApp = { viewModel.removeMonitoredApp(it) },
+        onEditLimit = { editingApp = it },
         onNavigateBack = onNavigateBack
     )
 }
@@ -42,6 +60,7 @@ fun MonitoredAppsScreen(
 fun MonitoredAppsScreenContent(
     monitoredApps: List<MonitoredApp>,
     onRemoveApp: (String) -> Unit,
+    onEditLimit: (MonitoredApp) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     Scaffold(
@@ -79,10 +98,11 @@ fun MonitoredAppsScreenContent(
                     }
                 }
             } else {
-                items(monitoredApps) { app ->
+                items(monitoredApps, key = { it.packageName }) { app ->
                     MonitoredAppItem(
                         app = app,
-                        onRemove = { onRemoveApp(app.packageName) }
+                        onRemove = { onRemoveApp(app.packageName) },
+                        onEditLimit = { onEditLimit(app) }
                     )
                 }
             }
@@ -90,12 +110,15 @@ fun MonitoredAppsScreenContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MonitoredAppItem(
     app: MonitoredApp,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onEditLimit: () -> Unit = {}
 ) {
     Card(
+        onClick = onEditLimit,
         colors = CardDefaults.cardColors(containerColor = SeverSurface),
         shape = RoundedCornerShape(12.dp)
     ) {
@@ -125,6 +148,20 @@ fun MonitoredAppItem(
                     fontSize = 12.sp,
                     fontFamily = JetbrainsMono
                 )
+                Text(
+                    text = "LIMIT ${formatLimitMinutes((app.dailyLimitMillis / 60_000L).toInt())}",
+                    color = SeverAccent,
+                    fontSize = 11.sp,
+                    fontFamily = JetbrainsMono,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            IconButton(onClick = onEditLimit) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit limit",
+                    tint = Color.Gray
+                )
             }
             IconButton(onClick = onRemove) {
                 Icon(
@@ -134,6 +171,14 @@ fun MonitoredAppItem(
                 )
             }
         }
+    }
+}
+
+private fun formatLimitMinutes(minutes: Int): String {
+    return when {
+        minutes < 60 -> "${minutes}m"
+        minutes % 60 == 0 -> "${minutes / 60}h"
+        else -> "${minutes / 60}h ${minutes % 60}m"
     }
 }
 
@@ -147,6 +192,7 @@ fun MonitoredAppsScreenPopulatedPreview() {
                 MonitoredApp("YouTube", "com.google.android.youtube", null, "", 0f, com.thevercet.sever.ui.viewmodel.AppState.ACTIVE)
             ),
             onRemoveApp = {},
+            onEditLimit = {},
             onNavigateBack = {}
         )
     }
@@ -159,6 +205,7 @@ fun MonitoredAppsScreenEmptyPreview() {
         MonitoredAppsScreenContent(
             monitoredApps = emptyList(),
             onRemoveApp = {},
+            onEditLimit = {},
             onNavigateBack = {}
         )
     }

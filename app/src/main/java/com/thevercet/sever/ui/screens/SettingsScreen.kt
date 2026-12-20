@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,31 +31,28 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
+import com.thevercet.sever.domain.model.JudgementMode
 import com.thevercet.sever.ui.components.CustomTimePickerDialog
+import com.thevercet.sever.ui.components.DailyLimitDialog
 import com.thevercet.sever.ui.components.PasscodeDialog
 import com.thevercet.sever.ui.theme.*
-import com.thevercet.sever.ui.viewmodel.JudgementMode
 import com.thevercet.sever.ui.viewmodel.SettingsUiState
 import com.thevercet.sever.ui.viewmodel.SettingsViewModel
-import com.thevercet.sever.util.NotificationHelper
-import com.thevercet.sever.worker.DailyUpdateWorker
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onNavigateToMonitoredApps: () -> Unit,
+    onNavigateToSeverances: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val showPasscodeDialog by viewModel.showPasscodeDialog.collectAsState()
     val isVerification by viewModel.passcodeVerificationMode.collectAsState()
     var showTimePicker by remember { mutableStateOf(false) }
-    var isNotificationEnabled by rememberSaveable { mutableStateOf(false) }
+    var showDailyCapDialog by remember { mutableStateOf(false) }
+    var pendingEnableAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val isInPreview = LocalInspectionMode.current
 
     val context = LocalContext.current
@@ -64,7 +60,10 @@ fun SettingsScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
-        isNotificationEnabled = isGranted
+        if (isGranted) {
+            pendingEnableAction?.invoke()
+        }
+        pendingEnableAction = null
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -78,9 +77,22 @@ fun SettingsScreen(
         }
     }
 
+    fun runWithNotificationPermission(action: () -> Unit) {
+        if (hasNotificationPermission(context)) {
+            action()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pendingEnableAction = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) { }
+    ) {
+        viewModel.onBiometricEnrollmentReturned()
+    }
 
     LaunchedEffect(Unit) {
         viewModel.launchBiometricEnrollment.collect { intent ->
@@ -126,23 +138,6 @@ fun SettingsScreen(
         }
     }
 
-    LaunchedEffect(isNotificationEnabled, isInPreview) {
-        if (isInPreview) return@LaunchedEffect
-
-        if (isNotificationEnabled) {
-            NotificationHelper.showYearCountdownNotification(context)
-            val dailyUpdateRequest = PeriodicWorkRequestBuilder<DailyUpdateWorker>(1, TimeUnit.DAYS).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                "dailyYearCountdownUpdate",
-                ExistingPeriodicWorkPolicy.REPLACE,
-                dailyUpdateRequest
-            )
-        } else {
-            NotificationHelper.cancelYearCountdownNotification(context)
-            WorkManager.getInstance(context).cancelUniqueWork("dailyYearCountdownUpdate")
-        }
-    }
-
     if (showTimePicker) {
         CustomTimePickerDialog(
             onDismissRequest = { showTimePicker = false },
@@ -152,6 +147,19 @@ fun SettingsScreen(
             },
             initialHour = uiState.resetHour,
             initialMinute = uiState.resetMinute
+        )
+    }
+
+    if (showDailyCapDialog) {
+        DailyLimitDialog(
+            title = "DAILY USAGE CAP",
+            currentLimitMinutes = uiState.defaultDailyCapMinutes,
+            description = "Applied to all monitored apps and used as the default for new ones.",
+            onDismiss = { showDailyCapDialog = false },
+            onConfirm = { minutes ->
+                viewModel.setDefaultDailyCapMinutes(minutes)
+                showDailyCapDialog = false
+            }
         )
     }
 
@@ -183,20 +191,39 @@ fun SettingsScreen(
             uiState = uiState,
             paddingValues = paddingValues,
             onCycleResetClick = { showTimePicker = true },
+            onDailyCapClick = { showDailyCapDialog = true },
+            onJudgementModeChange = viewModel::setJudgementMode,
+            onShowFailureOnWidgetsChange = viewModel::setShowFailureOnWidgets,
+            onShowFailureNotificationsChange = { enabled ->
+                if (enabled) {
+                    runWithNotificationPermission { viewModel.setShowFailureNotifications(true) }
+                } else {
+                    viewModel.setShowFailureNotifications(false)
+                }
+            },
             onBiometricLockChange = viewModel::onBiometricLockToggled,
             onMonitoredAppsClick = onNavigateToMonitoredApps,
-            isNotificationEnabled = isNotificationEnabled,
-            onNotificationToggle = {
-                if (it) {
-                    if (hasNotificationPermission(context)) {
-                        isNotificationEnabled = true
-                    } else {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    }
+            onSeverancesClick = onNavigateToSeverances,
+            onRealityChecksChange = { enabled ->
+                if (enabled) {
+                    runWithNotificationPermission { viewModel.setRealityChecks(true) }
                 } else {
-                    isNotificationEnabled = false
+                    viewModel.setRealityChecks(false)
+                }
+            },
+            onUsageWarningsChange = { enabled ->
+                if (enabled) {
+                    runWithNotificationPermission { viewModel.setUsageWarnings(true) }
+                } else {
+                    viewModel.setUsageWarnings(false)
+                }
+            },
+            isNotificationEnabled = uiState.yearCountdownEnabled,
+            onNotificationToggle = { enabled ->
+                if (enabled) {
+                    runWithNotificationPermission { viewModel.setYearCountdownEnabled(true) }
+                } else {
+                    viewModel.setYearCountdownEnabled(false)
                 }
             }
         )
@@ -208,8 +235,15 @@ fun SettingsScreenContent(
     uiState: SettingsUiState,
     paddingValues: PaddingValues,
     onCycleResetClick: () -> Unit,
+    onDailyCapClick: () -> Unit,
+    onJudgementModeChange: (JudgementMode) -> Unit,
+    onShowFailureOnWidgetsChange: (Boolean) -> Unit,
+    onShowFailureNotificationsChange: (Boolean) -> Unit,
     onBiometricLockChange: (Boolean) -> Unit,
     onMonitoredAppsClick: () -> Unit,
+    onSeverancesClick: () -> Unit,
+    onRealityChecksChange: (Boolean) -> Unit,
+    onUsageWarningsChange: (Boolean) -> Unit,
     isNotificationEnabled: Boolean,
     onNotificationToggle: (Boolean) -> Unit
 ) {
@@ -228,9 +262,8 @@ fun SettingsScreenContent(
             SettingsProtocolItem(
                 icon = Icons.Default.Timer,
                 title = "DAILY USAGE CAP",
-                value = "15m",
-                isLocked = true,
-                onClick = {}
+                value = formatLimitMinutes(uiState.defaultDailyCapMinutes),
+                onClick = onDailyCapClick
             )
             HorizontalDivider(color = SeverBackground)
             val hour = if (uiState.resetHour == 0) 12 else if (uiState.resetHour > 12) uiState.resetHour - 12 else uiState.resetHour
@@ -246,8 +279,15 @@ fun SettingsScreenContent(
             SettingsProtocolItem(
                 icon = Icons.Default.Apps,
                 title = "MONITORED APPS",
-                value = "⟩",
+                value = "›",
                 onClick = onMonitoredAppsClick
+            )
+            HorizontalDivider(color = SeverBackground)
+            SettingsProtocolItem(
+                icon = Icons.Default.LinkOff,
+                title = "SITE SEVERANCES",
+                value = "›",
+                onClick = onSeverancesClick
             )
         }
 
@@ -263,7 +303,7 @@ fun SettingsScreenContent(
                     SettingsSegmentedButtonItem(
                         title = "JUDGEMENT MODE",
                         selected = uiState.judgementMode,
-                        onSelect = {}
+                        onSelect = onJudgementModeChange
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -277,13 +317,13 @@ fun SettingsScreenContent(
                     SettingsSwitchItem(
                         title = "SHOW FAILURE ON WIDGETS",
                         checked = uiState.showFailureOnWidgets,
-                        onCheckedChange = {}
+                        onCheckedChange = onShowFailureOnWidgetsChange
                     )
                     HorizontalDivider(color = SeverBackground)
                     SettingsSwitchItem(
                         title = "SHOW FAILURE NOTIFICATIONS",
                         checked = uiState.showFailureNotifications,
-                        onCheckedChange = {}
+                        onCheckedChange = onShowFailureNotificationsChange
                     )
                 }
             }
@@ -303,18 +343,6 @@ fun SettingsScreenContent(
                         checked = uiState.biometricLock,
                         onCheckedChange = onBiometricLockChange
                     )
-                    HorizontalDivider(color = SeverBackground)
-                    SettingsSwitchItem(
-                        title = "DEVICE ADMIN PRIVILEGES",
-                        checked = uiState.deviceAdminPrivileges,
-                        onCheckedChange = {}
-                    )
-                    HorizontalDivider(color = SeverBackground)
-                    SettingsClickableItem(
-                        title = "UNINSTALL DELAY",
-                        value = "60s",
-                        onClick = {}
-                    )
                 }
             }
         }
@@ -331,13 +359,13 @@ fun SettingsScreenContent(
                     SettingsSwitchItem(
                         title = "REALITY CHECKS",
                         checked = uiState.realityChecks,
-                        onCheckedChange = {}
+                        onCheckedChange = onRealityChecksChange
                     )
                     HorizontalDivider(color = SeverBackground)
                     SettingsSwitchItem(
                         title = "USAGE WARNINGS",
                         checked = uiState.usageWarnings,
-                        onCheckedChange = {}
+                        onCheckedChange = onUsageWarningsChange
                     )
                     HorizontalDivider(color = SeverBackground)
                     NotificationToggleItem(isEnabled = isNotificationEnabled, onToggle = onNotificationToggle)
@@ -401,8 +429,7 @@ private fun SettingsProtocolItem(
     title: String,
     value: String,
     onClick: () -> Unit,
-    icon: ImageVector,
-    isLocked: Boolean = false
+    icon: ImageVector
 ) {
     Card(
         onClick = onClick,
@@ -428,37 +455,18 @@ private fun SettingsProtocolItem(
             Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
             Spacer(modifier = Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isLocked) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Value", tint = SeverWarning, modifier = Modifier.size(16.dp))
-                        Text(value, color = SeverWarning, fontSize = 14.sp, fontFamily = JetbrainsMono)
-                    }
-                    Icon(Icons.Default.Lock, contentDescription = "Locked", tint = SeverWarning, modifier = Modifier.size(16.dp))
-                } else {
-                    Text(value, color = Color.Gray, fontSize = 14.sp, fontFamily = JetbrainsMono)
-                }
+                Text(value, color = Color.Gray, fontSize = 14.sp, fontFamily = JetbrainsMono)
             }
         }
     }
 }
 
 
-@Composable
-private fun SettingsClickableItem(
-    title: String,
-    value: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(title, color = Color.White, fontSize = 14.sp, fontFamily = JetbrainsMono)
-        Text(value, color = Color.Gray, fontSize = 14.sp, fontFamily = JetbrainsMono)
+private fun formatLimitMinutes(minutes: Int): String {
+    return when {
+        minutes < 60 -> "${minutes}m"
+        minutes % 60 == 0 -> "${minutes / 60}h"
+        else -> "${minutes / 60}h ${minutes % 60}m"
     }
 }
 
@@ -534,8 +542,15 @@ fun SettingsScreenPreview() {
             uiState = previewState,
             paddingValues = PaddingValues(0.dp),
             onCycleResetClick = {},
+            onDailyCapClick = {},
+            onJudgementModeChange = {},
+            onShowFailureOnWidgetsChange = {},
+            onShowFailureNotificationsChange = {},
             onBiometricLockChange = {},
             onMonitoredAppsClick = {},
+            onSeverancesClick = {},
+            onRealityChecksChange = {},
+            onUsageWarningsChange = {},
             isNotificationEnabled = false,
             onNotificationToggle = {}
         )

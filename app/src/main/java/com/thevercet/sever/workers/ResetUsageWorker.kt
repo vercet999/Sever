@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.thevercet.sever.data.database.FIFTEEN_MINUTES_IN_MILLIS
 import com.thevercet.sever.data.repository.MonitoredAppRepository
+import com.thevercet.sever.data.repository.SettingsRepository
+import com.thevercet.sever.util.DailyResetPolicy
+import com.thevercet.sever.widget.WidgetUpdateScheduler
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -14,21 +16,24 @@ import kotlinx.coroutines.flow.first
 class ResetUsageWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
-    private val repository: MonitoredAppRepository
+    private val repository: MonitoredAppRepository,
+    private val settingsRepository: SettingsRepository
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         return try {
             val allApps = repository.getAllApps().first()
             val now = System.currentTimeMillis()
+            val pendingPenaltyMinutes = settingsRepository.consumePendingScreenTimePenalty()
+            val penaltyMillis = pendingPenaltyMinutes * 60_000L
             for (app in allApps) {
                 repository.updateApp(app.copy(
-                    usageToday = 0,
-                    dailyLimit = FIFTEEN_MINUTES_IN_MILLIS, // Reset limit back to default 15 minutes
+                    usageToday = DailyResetPolicy.usageAfterReset(app.dailyLimit, penaltyMillis),
                     lastResetDate = now,
                     overrideUsed = false
                 ))
             }
+            WidgetUpdateScheduler.refreshNow(applicationContext)
             Result.success()
         } catch (e: Exception) {
             Result.failure()

@@ -10,9 +10,11 @@ class DirectiveRepository(private val directiveDao: DirectiveDao) {
 
     fun getDirectiveById(id: Int): Flow<Directive?> = directiveDao.getDirectiveById(id)
 
-    suspend fun addDirective(directive: Directive) {
-        directiveDao.insertDirective(directive)
+    suspend fun addDirective(directive: Directive): Int {
+        return directiveDao.insertDirective(directive).toInt()
     }
+
+    suspend fun getAllDirectivesSnapshot(): List<Directive> = directiveDao.getAllDirectivesSnapshot()
 
     suspend fun updateDirective(directive: Directive) {
         directiveDao.updateDirective(directive)

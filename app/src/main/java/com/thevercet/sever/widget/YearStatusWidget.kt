@@ -25,13 +25,9 @@ import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.thevercet.sever.R
 import com.thevercet.sever.ui.theme.SeverAccent
 import java.util.Calendar
-import java.util.concurrent.TimeUnit
 
 class YearStatusWidget : GlanceAppWidget() {
 
@@ -56,6 +52,7 @@ class YearStatusWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(ImageProvider(R.drawable.widget_background))
+                .clickable(actionRunCallback<RefreshAction>())
         ) {
             Column(
                 modifier = GlanceModifier.fillMaxSize().padding(8.dp),
@@ -142,16 +139,11 @@ class YearStatusWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val workRequest = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(15, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "yearStatusWidgetUpdate",
-            ExistingPeriodicWorkPolicy.REPLACE,
-            workRequest
-        )
+        WidgetUpdateScheduler.schedulePeriodic(context)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WorkManager.getInstance(context).cancelUniqueWork("yearStatusWidgetUpdate")
+        WidgetUpdateScheduler.cancelIfNoWidgets(context)
     }
 }

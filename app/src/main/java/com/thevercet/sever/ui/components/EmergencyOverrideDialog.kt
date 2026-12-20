@@ -50,7 +50,8 @@ import com.thevercet.sever.ui.viewmodel.MonitoredApp
 fun EmergencyOverrideDialog(
     severedApps: List<MonitoredApp>,
     onDismiss: () -> Unit,
-    onConfirm: (Set<MonitoredApp>) -> Unit
+    onConfirm: (Set<MonitoredApp>) -> Unit,
+    overrideBlocked: Boolean = false
 ) {
     var selectedApps by remember { mutableStateOf<Set<MonitoredApp>>(emptySet()) }
 
@@ -84,6 +85,16 @@ fun EmergencyOverrideDialog(
                     textAlign = TextAlign.Center,
                     fontSize = 14.sp
                 )
+                if (overrideBlocked) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        "Emergency override is disabled by a directive consequence.",
+                        color = SeverWarning,
+                        textAlign = TextAlign.Center,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(modifier = Modifier.height(24.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     severedApps.forEach { app ->
@@ -92,10 +103,12 @@ fun EmergencyOverrideDialog(
                             app = app,
                             isSelected = isSelected,
                             onToggle = {
-                                selectedApps = if (isSelected) {
-                                    selectedApps - app
-                                } else {
-                                    selectedApps + app
+                                if (!overrideBlocked) {
+                                    selectedApps = if (isSelected) {
+                                        selectedApps - app
+                                    } else {
+                                        selectedApps + app
+                                    }
                                 }
                             }
                         )
@@ -105,11 +118,16 @@ fun EmergencyOverrideDialog(
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(
                     onClick = { onConfirm(selectedApps) },
+                    enabled = !overrideBlocked,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp),
                     shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SeverWarning)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SeverWarning,
+                        disabledContainerColor = SeverWarning.copy(alpha = 0.3f),
+                        disabledContentColor = Color.Gray
+                    )
                 ) {
                     Text(
                         "GRANT 5 MINUTE OVERRIDE",

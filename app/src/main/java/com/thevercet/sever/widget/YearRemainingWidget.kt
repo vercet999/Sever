@@ -8,8 +8,10 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
@@ -17,12 +19,8 @@ import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.thevercet.sever.R
 import java.util.Calendar
-import java.util.concurrent.TimeUnit
 
 class YearRemainingWidget : GlanceAppWidget() {
 
@@ -41,7 +39,9 @@ class YearRemainingWidget : GlanceAppWidget() {
         val daysRemaining = daysInYear - dayOfYear
 
         Box(
-            modifier = GlanceModifier.fillMaxSize(),
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .clickable(actionRunCallback<RefreshAction>()),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -78,16 +78,11 @@ class YearRemainingWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val workRequest = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(15, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "yearRemainingWidgetUpdate",
-            ExistingPeriodicWorkPolicy.REPLACE,
-            workRequest
-        )
+        WidgetUpdateScheduler.schedulePeriodic(context)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WorkManager.getInstance(context).cancelUniqueWork("yearRemainingWidgetUpdate")
+        WidgetUpdateScheduler.cancelIfNoWidgets(context)
     }
 }

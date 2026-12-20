@@ -28,7 +28,9 @@ import com.thevercet.sever.ui.theme.SeverWarning
 fun SeveredScreen(
     remainingTime: String,
     onCloseApp: () -> Unit,
-    onOverride: () -> Unit
+    onOverride: () -> Unit,
+    overrideUsed: Boolean = false,
+    overrideBlocked: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -91,25 +93,41 @@ fun SeveredScreen(
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
-//            Button(
-//                onClick = onOverride,
-//                modifier = Modifier
-//                    .fillMaxWidth()
-//                    .padding(start = 32.dp, end = 32.dp, bottom = 16.dp)
-//                    .height(60.dp),
-//                shape = RoundedCornerShape(12.dp),
-//                colors = ButtonDefaults.buttonColors(
-//                    containerColor = SeverWarning,
-//                    contentColor = Color.Black
-//                )
-//            ) {
-//                Icon(
-//                    imageVector = Icons.Filled.Timer,
-//                    contentDescription = "Override"
-//                )
-//                Spacer(modifier = Modifier.width(8.dp))
-//                Text("Override (5 mins)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-//            }
+            if (!overrideUsed && !overrideBlocked) {
+                Button(
+                    onClick = onOverride,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 32.dp, end = 32.dp, bottom = 12.dp)
+                        .height(60.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SeverWarning,
+                        contentColor = Color.Black
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Timer,
+                        contentDescription = "Override"
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Override (5 mins)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            } else if (overrideBlocked) {
+                Text(
+                    "Emergency override disabled by directive consequence",
+                    color = SeverWarning,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            } else {
+                Text(
+                    "One-time override already used today",
+                    color = Color.Gray,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
             Button(
                 onClick = onCloseApp,
                 modifier = Modifier

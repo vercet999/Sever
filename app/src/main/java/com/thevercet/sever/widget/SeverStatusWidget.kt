@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -28,17 +29,15 @@ import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.thevercet.sever.R
 import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverWarning
 import java.util.Calendar
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 val totalUsageKey = longPreferencesKey("totalUsage")
 val totalLimitKey = longPreferencesKey("totalLimit")
+val failureKey = booleanPreferencesKey("failure")
 
 class SeverStatusWidget : GlanceAppWidget() {
 
@@ -53,6 +52,7 @@ class SeverStatusWidget : GlanceAppWidget() {
         val prefs = currentState<Preferences>()
         val totalUsage = prefs[totalUsageKey] ?: 0L
         val totalLimit = prefs[totalLimitKey] ?: 0L
+        val failure = prefs[failureKey] ?: false
         val daysRemaining = getDaysRemainingInYear()
 
         val usageProgress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
@@ -66,7 +66,7 @@ class SeverStatusWidget : GlanceAppWidget() {
         }
 
         val remainingText = formatTime(remainingTime)
-        val progressBitmap = createCircularProgressBitmap(usageProgress, remainingText)
+        val progressBitmap = createCircularProgressBitmap(usageProgress, remainingText, failure)
 
         Box(
             modifier = GlanceModifier
@@ -168,7 +168,7 @@ class SeverStatusWidget : GlanceAppWidget() {
         }
     }
 
-    private fun createCircularProgressBitmap(progress: Float, timeRemaining: String): Bitmap {
+    private fun createCircularProgressBitmap(progress: Float, timeRemaining: String, failure: Boolean): Bitmap {
         val size = 300 // pixels
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -183,9 +183,9 @@ class SeverStatusWidget : GlanceAppWidget() {
         }
         canvas.drawCircle(size / 2f, size / 2f, (size - strokeWidth) / 2f, paintTrack)
 
-        // Progress arc (neon green)
+        // Progress arc (neon green, or warning red when the limit is reached)
         val paintProgress = Paint().apply {
-            color = 0xFF32CD32.toInt() // Neon Green
+            color = if (failure) 0xFFC44D4D.toInt() else 0xFF32CD32.toInt()
             style = Paint.Style.STROKE
             this.strokeWidth = strokeWidth
             strokeCap = Paint.Cap.ROUND
@@ -205,7 +205,7 @@ class SeverStatusWidget : GlanceAppWidget() {
         
         // Center "REMAINING" Text
         val paintLabel = Paint().apply {
-            color = android.graphics.Color.parseColor("#888888")
+            color = if (failure) 0xFFC44D4D.toInt() else android.graphics.Color.parseColor("#888888")
             textSize = 24f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
@@ -223,7 +223,7 @@ class SeverStatusWidget : GlanceAppWidget() {
         val startY = centerY - totalTextHeight / 2f - paintTime.ascent()
         
         canvas.drawText(timeRemaining, centerX, startY, paintTime)
-        canvas.drawText("REMAINING", centerX, startY + labelHeight + 5f, paintLabel)
+        canvas.drawText(if (failure) "SEVERED" else "REMAINING", centerX, startY + labelHeight + 5f, paintLabel)
 
         return bitmap
     }
@@ -242,16 +242,11 @@ class SeverStatusWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val workRequest = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(15, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "severStatusWidgetUpdate",
-            ExistingPeriodicWorkPolicy.REPLACE,
-            workRequest
-        )
+        WidgetUpdateScheduler.schedulePeriodic(context)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WorkManager.getInstance(context).cancelUniqueWork("severStatusWidgetUpdate")
+        WidgetUpdateScheduler.cancelIfNoWidgets(context)
     }
 }

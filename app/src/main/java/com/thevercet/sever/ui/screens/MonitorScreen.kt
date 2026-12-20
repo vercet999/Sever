@@ -1,12 +1,19 @@
 package com.thevercet.sever.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -169,6 +181,8 @@ fun MonitorScreenContent(
             val severedApps = state.monitoredApps.filter { it.state == AppState.SEVERED && !it.overrideUsed }
             EmergencyOverrideDialog(
                 severedApps = severedApps,
+                overrideBlocked = state.overrideBlockedUntil > System.currentTimeMillis() ||
+                    state.lockdownUntil > System.currentTimeMillis(),
                 onDismiss = { onShowEmergencyOverrideDialogChange(false) },
                 onConfirm = onConfirmOverride
             )
@@ -370,24 +384,93 @@ fun SeverBottomNavBar(
     fun isSelected(route: String): Boolean {
         val baseRoute = currentRoute?.substringBefore("/") ?: "monitor"
         return when (route) {
-            "settings" -> baseRoute == "settings" || baseRoute == "monitored_apps"
+            "settings" -> baseRoute == "settings" || baseRoute == "monitored_apps" || baseRoute == "severances"
             else -> baseRoute == route
         }
     }
 
-    Surface(
+    val infiniteTransition = rememberInfiniteTransition(label = "glass_sheen")
+    val sheen by infiniteTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sheen_offset"
+    )
+    val shape = CircleShape
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
-            .padding(horizontal = 10.dp),
-        shape = CircleShape,
-        color = SeverSurface.copy(alpha = 0.9f),
-        tonalElevation = 8.dp,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
+            .padding(horizontal = 10.dp)
+            .shadow(
+                elevation = 18.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.6f),
+                spotColor = SeverAccent.copy(alpha = 0.25f)
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        SeverSurface.copy(alpha = 0.72f),
+                        SeverSurface.copy(alpha = 0.55f),
+                        Color.Black.copy(alpha = 0.35f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.65f),
+                        Color.White.copy(alpha = 0.12f),
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.08f)
+                    )
+                ),
+                shape = shape
+            )
+            .drawBehind {
+                // Moving specular sheen that makes the bar feel like liquid glass.
+                val bandWidth = size.width * 0.28f
+                val centerX = size.width * sheen
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.03f),
+                            Color.Transparent
+                        ),
+                        start = Offset(centerX - bandWidth, 0f),
+                        end = Offset(centerX + bandWidth, size.height)
+                    )
+                )
+                // Crisp top-edge highlight.
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.55f),
+                            Color.Transparent
+                        ),
+                        startX = size.width * 0.08f,
+                        endX = size.width * 0.92f
+                    ),
+                    topLeft = Offset(0f, 0f),
+                    size = Size(size.width, 1.dp.toPx())
+                )
+            }
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
@@ -443,12 +526,40 @@ fun NavIconButton(
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "bg_color"
     )
+    val selection by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "selection"
+    )
 
     Box(
         modifier = Modifier
             .height(45.dp)
             .clip(CircleShape)
             .background(backgroundColor)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.08f + 0.26f * selection),
+                        Color.White.copy(alpha = 0.02f),
+                        Color.Black.copy(alpha = 0.08f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.25f + 0.25f * selection),
+                        Color.White.copy(alpha = 0.04f),
+                        Color.White.copy(alpha = 0.10f)
+                    )
+                ),
+                shape = CircleShape
+            )
             .clickable { onClick() }
             .animateContentSize(
                 animationSpec = spring(

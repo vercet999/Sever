@@ -1,5 +1,6 @@
 package com.thevercet.sever.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -18,5 +19,7 @@ data class Directive(
     val totalSuccesses: Int = 0,
     val totalFailures: Int = 0,
     val status: DirectiveStatus,
-    val performanceLog: List<Boolean> = emptyList()
+    val performanceLog: List<Boolean> = emptyList(),
+    @ColumnInfo(defaultValue = "0") val lastReportDay: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val deadlineReminderSent: Boolean = false
 )

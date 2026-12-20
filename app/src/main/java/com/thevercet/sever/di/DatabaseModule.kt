@@ -4,7 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import com.thevercet.sever.data.database.AppDatabase
 import com.thevercet.sever.data.database.DirectiveDao
+import com.thevercet.sever.data.database.MIGRATION_4_5
+import com.thevercet.sever.data.database.MIGRATION_5_6
+import com.thevercet.sever.data.database.MIGRATION_6_7
 import com.thevercet.sever.data.database.MonitoredAppDao
+import com.thevercet.sever.data.database.SiteSeveranceDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,9 +28,9 @@ object DatabaseModule {
             AppDatabase::class.java,
             "sever-database"
         )
-        // .addMigrations(MIGRATION_2_3, MIGRATION_3_4) // Migrations commented out since they seem to be unresolved
-        .fallbackToDestructiveMigration()
-        .build()
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .fallbackToDestructiveMigration()
+            .build()
     }
 
     @Provides
@@ -39,5 +43,11 @@ object DatabaseModule {
     @Singleton
     fun provideDirectiveDao(appDatabase: AppDatabase): DirectiveDao {
         return appDatabase.directiveDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideSiteSeveranceDao(appDatabase: AppDatabase): SiteSeveranceDao {
+        return appDatabase.siteSeveranceDao()
     }
 }

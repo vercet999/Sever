@@ -240,7 +240,7 @@ fun PasscodeDialog(
                 
                 if (!isVerification) {
                     Text(
-                        text = "WARNING: This passcode cannot be reset if forgotten.",
+                        text = "WARNING: This passcode can only be reset after a 12-hour security countdown.",
                         color = SeverWarning,
                         fontSize = 10.sp,
                         textAlign = TextAlign.Center

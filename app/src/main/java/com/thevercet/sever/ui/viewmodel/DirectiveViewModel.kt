@@ -7,17 +7,24 @@ import com.thevercet.sever.data.local.DirectiveClass
 import com.thevercet.sever.data.local.DirectiveStatus
 import com.thevercet.sever.data.local.ThreatLevel
 import com.thevercet.sever.data.repository.DirectiveRepository
+import com.thevercet.sever.data.repository.SettingsRepository
+import com.thevercet.sever.domain.DailyReportResult
+import com.thevercet.sever.domain.DirectiveEngine
+import com.thevercet.sever.domain.model.JudgementMode
+import com.thevercet.sever.util.DirectiveScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class DirectiveViewModel @Inject constructor(
-    private val repository: DirectiveRepository
+    private val repository: DirectiveRepository,
+    private val settingsRepository: SettingsRepository,
+    private val directiveEngine: DirectiveEngine,
+    private val directiveScheduler: DirectiveScheduler
 ) : ViewModel() {
 
     val allDirectives: StateFlow<List<Directive>> = repository.getAllDirectives()
@@ -27,17 +34,21 @@ class DirectiveViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val disciplineScore: StateFlow<Int> = settingsRepository.disciplineScore
+    val judgementMode: StateFlow<JudgementMode> = settingsRepository.judgementMode
+
     fun issueDirective(
         title: String,
         description: String,
         category: String,
         threatLevelStr: String,
-        startImmediately: Boolean,
+        startTime: Long,
         deadlineDateTime: Long
     ) {
         viewModelScope.launch {
-            val status = if (startImmediately) DirectiveStatus.ACTIVE else DirectiveStatus.PENDING
-            
+            val now = System.currentTimeMillis()
+            val status = if (startTime <= now) DirectiveStatus.ACTIVE else DirectiveStatus.PENDING
+
             val directiveClass = when (category) {
                 "Physical" -> DirectiveClass.KINETIC
                 "Mental" -> DirectiveClass.COGNITIVE
@@ -62,8 +73,8 @@ class DirectiveViewModel @Inject constructor(
                 description = description,
                 directiveClass = directiveClass,
                 threatLevel = threatLevel,
-                createdAt = System.currentTimeMillis(),
-                startTime = System.currentTimeMillis(), // Default to now
+                createdAt = now,
+                startTime = startTime,
                 deadline = deadlineDateTime,
                 status = status,
                 currentDayStreak = 0,
@@ -72,39 +83,28 @@ class DirectiveViewModel @Inject constructor(
                 totalFailures = 0,
                 performanceLog = emptyList()
             )
-            repository.addDirective(newDirective)
+            val id = repository.addDirective(newDirective)
+            directiveScheduler.scheduleForDirective(newDirective.copy(id = id))
         }
     }
 
-    fun submitDailyReport(directiveId: Int, completed: Boolean) {
+    fun submitDailyReport(
+        directiveId: Int,
+        completed: Boolean,
+        onResult: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val currentDirective = repository.getDirectiveById(directiveId).first() ?: return@launch
-            
-            val newPerformanceLog = currentDirective.performanceLog.toMutableList().apply {
-                add(completed)
-                if (size > 30) removeAt(0)
+            val result = directiveEngine.submitDailyReport(directiveId, completed)
+            if (result == DailyReportResult.SUCCESS) {
+                directiveScheduler.reconcileAll()
             }
-
-            val updatedDirective = if (completed) {
-                currentDirective.copy(
-                    currentDayStreak = currentDirective.currentDayStreak + 1,
-                    totalSuccesses = currentDirective.totalSuccesses + 1,
-                    performanceLog = newPerformanceLog
-                )
-            } else {
-                currentDirective.copy(
-                    currentDayStreak = 0,
-                    totalFailures = currentDirective.totalFailures + 1,
-                    performanceLog = newPerformanceLog
-                )
-            }
-            
-            repository.updateDirective(updatedDirective)
+            onResult(result == DailyReportResult.SUCCESS)
         }
     }
 
     fun deleteDirective(directiveId: Int) {
         viewModelScope.launch {
+            directiveScheduler.cancelForDirective(directiveId)
             repository.deleteDirectiveById(directiveId)
         }
     }

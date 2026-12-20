@@ -21,26 +21,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.ui.components.PasscodeDialog
 import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.util.PasscodeHasher
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 @Composable
 fun LockScreen(
     onUnlockSuccess: () -> Unit,
-    passcode: String?,
+    passcodeHash: String?,
     resetStartTime: Long = 0L,
     onStartReset: () -> Unit = {},
-    onCompleteReset: () -> Unit = {}
+    onSetNewPasscode: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showPasscodeDialog by remember { mutableStateOf(false) }
     var showResetWarningDialog by remember { mutableStateOf(false) }
-    
+    var showNewPasscodeDialog by remember { mutableStateOf(false) }
+
     var remainingTimeMs by remember { mutableStateOf(0L) }
     val isResetActive = resetStartTime > 0
-    val resetDurationMs = 1 * 60 * 60 * 1000L // 1 hour
+    val resetDurationMs = SettingsRepository.PASSCODE_RESET_DURATION_MS
 
     LaunchedEffect(resetStartTime) {
         if (isResetActive) {
@@ -49,6 +53,8 @@ fun LockScreen(
                 remainingTimeMs = (resetDurationMs - elapsed).coerceAtLeast(0)
                 delay(1000)
             }
+        } else {
+            remainingTimeMs = 0L
         }
     }
 
@@ -61,6 +67,13 @@ fun LockScreen(
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     super.onAuthenticationSucceeded(result)
                     onUnlockSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    if (passcodeHash != null) {
+                        showPasscodeDialog = true
+                    }
                 }
             })
 
@@ -110,7 +123,7 @@ fun LockScreen(
                     val minutes = TimeUnit.MILLISECONDS.toMinutes(remainingTimeMs) % 60
                     
                     Text(
-                        text = String.format("%02dh %02dm remaining", hours, minutes),
+                        text = String.format(Locale.getDefault(), "%02dh %02dm remaining", hours, minutes),
                         fontFamily = JetbrainsMono,
                         color = SeverWarning,
                         fontSize = 24.sp
@@ -137,7 +150,7 @@ fun LockScreen(
                     )
                     Spacer(modifier = Modifier.height(32.dp))
                     Button(
-                        onClick = onCompleteReset,
+                        onClick = { showNewPasscodeDialog = true },
                         colors = ButtonDefaults.buttonColors(containerColor = SeverAccent)
                     ) {
                         Text("RESET PASSCODE")
@@ -181,15 +194,26 @@ fun LockScreen(
         }
     }
 
-    if (showPasscodeDialog && passcode != null) {
+    if (showPasscodeDialog && passcodeHash != null) {
         PasscodeDialog(
             isVerification = true,
             onDismissRequest = { showPasscodeDialog = false },
             onPasscodeConfirmed = { onUnlockSuccess() },
-            validation = { it == passcode },
+            validation = { PasscodeHasher.verify(it, passcodeHash) },
             onForgotPasscode = {
                 showPasscodeDialog = false
                 showResetWarningDialog = true
+            }
+        )
+    }
+
+    if (showNewPasscodeDialog) {
+        PasscodeDialog(
+            isVerification = false,
+            onDismissRequest = { showNewPasscodeDialog = false },
+            onPasscodeConfirmed = { code ->
+                showNewPasscodeDialog = false
+                onSetNewPasscode(code)
             }
         )
     }
@@ -231,9 +255,10 @@ fun LockScreen(
 @Composable
 fun LockScreenPreview() {
     SeverTheme {
+        val hash = remember { PasscodeHasher.hash("123456") }
         LockScreen(
             onUnlockSuccess = {},
-            passcode = "123456"
+            passcodeHash = hash
         )
     }
 }
@@ -242,9 +267,10 @@ fun LockScreenPreview() {
 @Composable
 fun LockScreenResetInProgressPreview() {
     SeverTheme {
+        val hash = remember { PasscodeHasher.hash("123456") }
         LockScreen(
             onUnlockSuccess = {},
-            passcode = "123456",
+            passcodeHash = hash,
             resetStartTime = System.currentTimeMillis() - 4 * 60 * 60 * 1000 // 4 hours ago
         )
     }
@@ -254,9 +280,10 @@ fun LockScreenResetInProgressPreview() {
 @Composable
 fun LockScreenResetCompletePreview() {
     SeverTheme {
+        val hash = remember { PasscodeHasher.hash("123456") }
         LockScreen(
             onUnlockSuccess = {},
-            passcode = "123456",
+            passcodeHash = hash,
             resetStartTime = System.currentTimeMillis() - 13 * 60 * 60 * 1000 // 13 hours ago
         )
     }

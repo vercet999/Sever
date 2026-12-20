@@ -23,14 +23,11 @@ import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.thevercet.sever.R
 import com.thevercet.sever.ui.theme.SeverAccent
+import com.thevercet.sever.ui.theme.SeverWarning
 import java.util.Calendar
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 class SeverLinearWidget : GlanceAppWidget() {
 
@@ -45,6 +42,7 @@ class SeverLinearWidget : GlanceAppWidget() {
         val prefs = currentState<Preferences>()
         val totalUsage = prefs[totalUsageKey] ?: 0L
         val totalLimit = prefs[totalLimitKey] ?: 0L
+        val failure = prefs[failureKey] ?: false
         val daysRemaining = getDaysRemainingInYear()
 
         val usageProgress = if (totalLimit > 0) (totalUsage.toFloat() / totalLimit.toFloat()).coerceIn(0f, 1f) else 0f
@@ -121,9 +119,9 @@ class SeverLinearWidget : GlanceAppWidget() {
                 ) {
                     Row(verticalAlignment = Alignment.Vertical.Bottom) {
                         Text(
-                            text = "${formatTime(remainingTime)} remaining",
+                            text = if (failure) "SEVERED TODAY" else "${formatTime(remainingTime)} remaining",
                             style = TextStyle(
-                                color = ColorProvider(day = androidx.compose.ui.graphics.Color.White, night = androidx.compose.ui.graphics.Color.White),
+                                color = ColorProvider(day = if (failure) SeverWarning else androidx.compose.ui.graphics.Color.White, night = if (failure) SeverWarning else androidx.compose.ui.graphics.Color.White),
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Normal
                             )
@@ -135,7 +133,7 @@ class SeverLinearWidget : GlanceAppWidget() {
                     LinearProgressIndicator(
                         progress = usageProgress,
                         modifier = GlanceModifier.fillMaxWidth().height(8.dp),
-                        color = ColorProvider(day = SeverAccent, night = SeverAccent),
+                        color = ColorProvider(day = if (failure) SeverWarning else SeverAccent, night = if (failure) SeverWarning else SeverAccent),
                         backgroundColor = ColorProvider(day = androidx.compose.ui.graphics.Color.DarkGray, night = androidx.compose.ui.graphics.Color.DarkGray)
                     )
 
@@ -184,16 +182,11 @@ class SeverLinearWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val workRequest = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(15, TimeUnit.MINUTES).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "severLinearWidgetUpdate",
-            ExistingPeriodicWorkPolicy.REPLACE,
-            workRequest
-        )
+        WidgetUpdateScheduler.schedulePeriodic(context)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WorkManager.getInstance(context).cancelUniqueWork("severLinearWidgetUpdate")
+        WidgetUpdateScheduler.cancelIfNoWidgets(context)
     }
 }

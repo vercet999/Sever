@@ -1,5 +1,9 @@
 package com.thevercet.sever.ui.screens
 
+import android.app.Activity
+import android.net.VpnService
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,40 +24,173 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.thevercet.sever.data.local.SiteSeverance
+import com.thevercet.sever.service.SeverVpnService
 import com.thevercet.sever.ui.theme.*
+import com.thevercet.sever.ui.viewmodel.SeveranceViewModel
+import com.thevercet.sever.util.DomainUtils
+import kotlinx.coroutines.delay
+
+@Composable
+fun BlocklistScreen(
+    viewModel: SeveranceViewModel = hiltViewModel()
+) {
+    val severances by viewModel.severances.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val vpnActive by SeverVpnService.isActive.collectAsStateWithLifecycle()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDomain by remember { mutableStateOf<String?>(null) }
+    var pendingDays by remember { mutableIntStateOf(90) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+
+    LaunchedEffect(severances) {
+        val hasActive = severances.any { it.expiresAt > System.currentTimeMillis() }
+        if (hasActive && !SeverVpnService.isActive.value && VpnService.prepare(context) == null) {
+            SeverVpnService.start(context)
+        }
+    }
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val domain = pendingDomain
+        val days = pendingDays
+        pendingDomain = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            errorMessage = null
+            if (domain != null) {
+                viewModel.sever(domain, days) {
+                    SeverVpnService.start(context)
+                }
+            } else {
+                SeverVpnService.start(context)
+            }
+        } else {
+            errorMessage = "VPN permission is required to activate domain blocking."
+        }
+    }
+
+    fun requestSeverance(domain: String, days: Int) {
+        errorMessage = null
+        val prepareIntent = VpnService.prepare(context)
+        if (prepareIntent != null) {
+            pendingDomain = domain
+            pendingDays = days
+            vpnPermissionLauncher.launch(prepareIntent)
+        } else {
+            viewModel.sever(domain, days) {
+                SeverVpnService.start(context)
+            }
+        }
+    }
+
+    fun activateVpn() {
+        errorMessage = null
+        val prepareIntent = VpnService.prepare(context)
+        if (prepareIntent != null) {
+            pendingDomain = null
+            vpnPermissionLauncher.launch(prepareIntent)
+        } else {
+            SeverVpnService.start(context)
+        }
+    }
+
+    BlocklistContent(
+        severances = severances,
+        now = now,
+        vpnActive = vpnActive,
+        errorMessage = errorMessage,
+        onDismissError = { errorMessage = null },
+        onRequestSeverance = { domain, days -> requestSeverance(domain, days) },
+        onActivateVpn = { activateVpn() }
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BlocklistScreen() {
-    var domain by remember { mutableStateOf("") }
+fun BlocklistContent(
+    severances: List<SiteSeverance>,
+    now: Long,
+    vpnActive: Boolean,
+    errorMessage: String? = null,
+    onDismissError: () -> Unit = {},
+    onRequestSeverance: (String, Int) -> Unit,
+    onActivateVpn: () -> Unit = {}
+) {
+    var domainInput by remember { mutableStateOf("") }
     var selectedDuration by remember { mutableStateOf("90D") }
     var showConfirmationDialog by remember { mutableStateOf(false) }
-    
-    // Active severances state
-    val activeSeverances = remember { mutableStateListOf<ActiveSeverance>() }
+    var showHelpDialog by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+    var pendingNormalizedDomain by remember { mutableStateOf<String?>(null) }
 
     val durations = listOf("1D", "7D", "15D", "30D", "60D", "90D")
+    val activeSeverances = remember(severances, now) {
+        severances.filter { it.expiresAt > now }
+    }
+    val displayError = validationError ?: errorMessage
+
+    if (showHelpDialog) {
+        AlertDialog(
+            onDismissRequest = { showHelpDialog = false },
+            containerColor = SeverSurface,
+            title = {
+                Text(
+                    "SITE SEVERANCE",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = JetbrainsMono
+                )
+            },
+            text = {
+                Text(
+                    "Site severance blocks a domain and its subdomains by running a local DNS filter through Android's VPN service. The filter runs on this device; Sever does not route your traffic to a remote server.\n\n" +
+                        "• Enter a domain like instagram.com. Full URLs are normalized automatically.\n" +
+                        "• Choose a lock duration and confirm. Android may ask you to allow a VPN connection.\n" +
+                        "• Severances are saved and survive app restarts. While any severance is active, the filter keeps running; if Android disconnects it, reactivate it from this screen.\n" +
+                        "• Severances stay active until their countdown expires, but you can remove one early from Settings → Site Severances. Adding the same domain again extends its timer.\n" +
+                        "• Blocking is DNS-based. Apps using private DNS, DNS-over-HTTPS/TLS, or hardcoded IP addresses may bypass it, and disabling the VPN disables blocking.",
+                    color = Color.Gray,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelpDialog = false }) {
+                    Text("GOT IT", color = SeverAccent, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     if (showConfirmationDialog) {
+        val domain = pendingNormalizedDomain.orEmpty()
+        val days = selectedDuration.removeSuffix("D").toIntOrNull() ?: 1
         ConfirmationDialog(
+            domain = domain,
+            durationLabel = selectedDuration,
             onDismissRequest = { showConfirmationDialog = false },
             onConfirm = {
-                // Execute severance logic
-                val days = selectedDuration.removeSuffix("D").toIntOrNull() ?: 0
-                activeSeverances.add(
-                    ActiveSeverance(
-                        domain = domain.lowercase().trim(),
-                        remainingTime = "${days}d 00h",
-                        progress = 0.01f // Starting progress
-                    )
-                )
-                domain = ""
                 showConfirmationDialog = false
+                onDismissError()
+                onRequestSeverance(domain, days)
+                domainInput = ""
+                pendingNormalizedDomain = null
             }
         )
     }
@@ -71,7 +208,7 @@ fun BlocklistScreen() {
                     )
                 },
                 actions = {
-                    IconButton(onClick = { /* TODO */ }) {
+                    IconButton(onClick = { showHelpDialog = true }) {
                         Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = "Help", tint = Color.White)
                     }
                 },
@@ -104,8 +241,12 @@ fun BlocklistScreen() {
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
-                        value = domain,
-                        onValueChange = { domain = it },
+                        value = domainInput,
+                        onValueChange = {
+                            domainInput = it
+                            validationError = null
+                            onDismissError()
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(SeverSurface, RoundedCornerShape(8.dp)),
@@ -128,11 +269,20 @@ fun BlocklistScreen() {
                         singleLine = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "Enter the exact website URL you wish to sever",
-                        color = Color.Gray,
-                        fontSize = 11.sp
-                    )
+                    if (displayError != null) {
+                        Text(
+                            displayError,
+                            color = SeverWarning,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Text(
+                            "Enter a domain like instagram.com. Subdomains are blocked too.",
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
 
@@ -202,7 +352,16 @@ fun BlocklistScreen() {
             // Sever Button
             item {
                 Button(
-                    onClick = { showConfirmationDialog = true },
+                    onClick = {
+                        val normalized = DomainUtils.normalize(domainInput)
+                        if (normalized == null) {
+                            validationError = "That does not look like a valid domain. Try instagram.com"
+                        } else {
+                            validationError = null
+                            pendingNormalizedDomain = normalized
+                            showConfirmationDialog = true
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(60.dp),
@@ -211,7 +370,7 @@ fun BlocklistScreen() {
                         containerColor = SeverAccent,
                         contentColor = Color.Black
                     ),
-                    enabled = domain.isNotBlank()
+                    enabled = domainInput.isNotBlank()
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LinkOff, contentDescription = null)
@@ -222,6 +381,69 @@ fun BlocklistScreen() {
                             fontSize = 16.sp,
                             fontFamily = JetbrainsMono
                         )
+                    }
+                }
+            }
+
+            // VPN filter status
+            if (activeSeverances.isNotEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = SeverSurface),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (vpnActive) SeverAccent.copy(alpha = 0.4f) else SeverWarning.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(
+                                            if (vpnActive) SeverAccent else SeverWarning,
+                                            CircleShape
+                                        )
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (vpnActive) "DNS FILTER ACTIVE" else "DNS FILTER INACTIVE",
+                                    color = if (vpnActive) SeverAccent else SeverWarning,
+                                    fontFamily = JetbrainsMono,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            if (!vpnActive) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    "Severances are saved, but domains are not being blocked until the VPN filter is active.",
+                                    color = Color.Gray,
+                                    fontSize = 12.sp
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = onActivateVpn,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = SeverWarning,
+                                        contentColor = Color.Black
+                                    )
+                                ) {
+                                    Text(
+                                        "ACTIVATE FILTER",
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = JetbrainsMono,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -284,8 +506,8 @@ fun BlocklistScreen() {
                     }
                 }
             } else {
-                items(activeSeverances) { severance ->
-                    ActiveSeveranceItem(severance)
+                items(activeSeverances, key = { it.id }) { severance ->
+                    ActiveSeveranceItem(severance = severance, now = now)
                 }
             }
 
@@ -296,6 +518,8 @@ fun BlocklistScreen() {
 
 @Composable
 fun ConfirmationDialog(
+    domain: String,
+    durationLabel: String,
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit
 ) {
@@ -312,7 +536,8 @@ fun ConfirmationDialog(
         },
         text = {
             Text(
-                "This action will block access to the selected domain for the entire lock duration. This commitment cannot be reversed once activated.",
+                "Sever's local DNS filter will block $domain and its subdomains for $durationLabel. The severance stays active across restarts until the timer expires. You can remove it early from Settings → Site Severances. Adding the same domain again extends the timer.\n\n" +
+                    "Android may ask you to allow a VPN connection to run the local filter.",
                 color = Color.Gray,
                 fontSize = 14.sp
             )
@@ -336,9 +561,13 @@ fun ConfirmationDialog(
     )
 }
 
-
 @Composable
-fun ActiveSeveranceItem(severance: ActiveSeverance) {
+fun ActiveSeveranceItem(severance: SiteSeverance, now: Long) {
+    val totalDuration = (severance.expiresAt - severance.createdAt).coerceAtLeast(1L)
+    val elapsed = (now - severance.createdAt).coerceIn(0L, totalDuration)
+    val progress = (elapsed.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
+    val remaining = (severance.expiresAt - now).coerceAtLeast(0L)
+
     Card(
         colors = CardDefaults.cardColors(containerColor = SeverSurface),
         shape = RoundedCornerShape(8.dp),
@@ -367,7 +596,7 @@ fun ActiveSeveranceItem(severance: ActiveSeverance) {
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LinearProgressIndicator(
-                    progress = { severance.progress },
+                    progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
@@ -379,7 +608,7 @@ fun ActiveSeveranceItem(severance: ActiveSeverance) {
             Spacer(modifier = Modifier.width(16.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = severance.remainingTime,
+                    text = formatRemaining(remaining),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
@@ -395,16 +624,37 @@ fun ActiveSeveranceItem(severance: ActiveSeverance) {
     }
 }
 
-data class ActiveSeverance(
-    val domain: String,
-    val remainingTime: String,
-    val progress: Float
-)
+private fun formatRemaining(remainingMs: Long): String {
+    val totalSeconds = (remainingMs / 1000L).coerceAtLeast(0L)
+    val days = totalSeconds / 86_400L
+    val hours = (totalSeconds % 86_400L) / 3_600L
+    val minutes = (totalSeconds % 3_600L) / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        days > 0 -> "${days}d ${hours.toString().padStart(2, '0')}h"
+        hours > 0 -> "${hours}h ${minutes.toString().padStart(2, '0')}m"
+        else -> "${minutes}m ${seconds.toString().padStart(2, '0')}s"
+    }
+}
 
 @Preview
 @Composable
 fun BlocklistScreenPreview() {
+    val now = System.currentTimeMillis()
     SeverTheme {
-        BlocklistScreen()
+        BlocklistContent(
+            severances = listOf(
+                SiteSeverance(
+                    id = 1,
+                    domain = "instagram.com",
+                    createdAt = now,
+                    duration = 90L * 24 * 60 * 60 * 1000,
+                    expiresAt = now + 90L * 24 * 60 * 60 * 1000
+                )
+            ),
+            now = now,
+            vpnActive = true,
+            onRequestSeverance = { _, _ -> }
+        )
     }
 }

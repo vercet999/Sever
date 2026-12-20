@@ -39,6 +39,7 @@ import com.thevercet.sever.data.local.Directive
 import com.thevercet.sever.data.local.DirectiveStatus
 import com.thevercet.sever.data.local.ThreatLevel
 import com.thevercet.sever.data.local.DirectiveClass
+import com.thevercet.sever.domain.model.JudgementMode
 import com.thevercet.sever.ui.theme.*
 import com.thevercet.sever.ui.viewmodel.DirectiveViewModel
 import kotlinx.coroutines.delay
@@ -53,12 +54,16 @@ fun DirectivesScreen(
     viewModel: DirectiveViewModel = hiltViewModel()
 ) {
     val directives by viewModel.allDirectives.collectAsStateWithLifecycle()
+    val disciplineScore by viewModel.disciplineScore.collectAsStateWithLifecycle()
+    val judgementMode by viewModel.judgementMode.collectAsStateWithLifecycle()
 
     DirectivesScreenContent(
         directives = directives,
         onNavigateToNewOrder = onNavigateToNewOrder,
         onNavigateToBriefing = onNavigateToBriefing,
-        onDeleteDirective = { id -> viewModel.deleteDirective(id) }
+        onDeleteDirective = { id -> viewModel.deleteDirective(id) },
+        disciplineScore = disciplineScore,
+        judgementMode = judgementMode
     )
 }
 
@@ -81,7 +86,7 @@ fun DirectiveItem(directive: Directive, modifier: Modifier = Modifier) {
     }
 
     val currentTime = System.currentTimeMillis()
-    val startDateTime = directive.createdAt
+    val startDateTime = directive.startTime
     val isAfterStart = currentTime >= startDateTime
     
     val timeLeft = (directive.deadline - currentTime).coerceAtLeast(0)
@@ -92,6 +97,7 @@ fun DirectiveItem(directive: Directive, modifier: Modifier = Modifier) {
     } else 0f
 
     val (statusText, label) = when {
+        directive.status == DirectiveStatus.COMPLETED -> "COMPLETE" to "ARCHIVED"
         directive.status == DirectiveStatus.FAILED -> "FAILURE" to "IMMINENT"
         directive.status == DirectiveStatus.PENDING && !isAfterStart -> {
             val timeToStart = startDateTime - currentTime
@@ -216,7 +222,9 @@ fun DirectivesScreenContent(
     directives: List<Directive>,
     onNavigateToNewOrder: () -> Unit,
     onNavigateToBriefing: (Int) -> Unit,
-    onDeleteDirective: (Int) -> Unit
+    onDeleteDirective: (Int) -> Unit,
+    disciplineScore: Int = 47,
+    judgementMode: JudgementMode = JudgementMode.RUTHLESS
 ) {
     var selectedFilter by remember { mutableStateOf<DirectiveStatus?>(null) }
     var pendingDeletionDirective by remember { mutableStateOf<Directive?>(null) }
@@ -224,6 +232,7 @@ fun DirectivesScreenContent(
     val tabs = listOf(
         "ACTIVE" to DirectiveStatus.ACTIVE,
         "PENDING" to DirectiveStatus.PENDING,
+        "COMPLETED" to DirectiveStatus.COMPLETED,
         "FAILED" to DirectiveStatus.FAILED
     )
 
@@ -286,6 +295,7 @@ fun DirectivesScreenContent(
                         val tabColor = when(status) {
                             DirectiveStatus.ACTIVE -> SeverAccent
                             DirectiveStatus.PENDING -> Color.Gray
+                            DirectiveStatus.COMPLETED -> SeverAccent
                             DirectiveStatus.FAILED -> SeverWarning
                             else -> Color.Gray
                         }
@@ -370,7 +380,7 @@ fun DirectivesScreenContent(
                         )
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                "47",
+                                disciplineScore.toString(),
                                 color = Color.White,
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.Bold,
@@ -404,7 +414,11 @@ fun DirectivesScreenContent(
                             )
                         }
                         Text(
-                            "\"MEDIOCRITY DETECTED. DO BETTER.\"",
+                            if (judgementMode == JudgementMode.RUTHLESS) {
+                                "\"MEDIOCRITY DETECTED. DO BETTER.\""
+                            } else {
+                                "\"CONSISTENCY BUILDS DISCIPLINE. KEEP GOING.\""
+                            },
                             color = Color.White,
                             fontSize = 10.sp,
                             fontFamily = JetbrainsMono,

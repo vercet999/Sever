@@ -2,6 +2,8 @@ package com.thevercet.sever.ui.screens
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,15 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.thevercet.sever.R
 import com.thevercet.sever.ui.theme.*
-import com.thevercet.sever.ui.viewmodel.MonitorViewModel
 
 @Composable
-fun WidgetScreen(
-    viewModel: MonitorViewModel = hiltViewModel()
-) {
+fun WidgetScreen() {
     WidgetScreenContent()
 }
 
@@ -59,12 +57,17 @@ fun WidgetScreenContent() {
     )
 
     fun requestPinWidget(receiverClass: String) {
-        if (!isInPreview) {
-            val appWidgetManager = AppWidgetManager.getInstance(context)
-            val myProvider = ComponentName(context, receiverClass)
-            if (appWidgetManager.isRequestPinAppWidgetSupported) {
-                appWidgetManager.requestPinAppWidget(myProvider, null, null)
-            }
+        if (isInPreview) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Toast.makeText(context, "Pinning widgets requires Android 8.0+", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val myProvider = ComponentName(context, receiverClass)
+        if (appWidgetManager.isRequestPinAppWidgetSupported) {
+            appWidgetManager.requestPinAppWidget(myProvider, null, null)
+        } else {
+            Toast.makeText(context, "This launcher does not support pinning widgets", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -126,17 +129,10 @@ fun WidgetCard(widget: Widget, onClick: () -> Unit) {
             contentDescription = widget.name,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (widget.isWide) 200.dp else 200.dp)
+                .height(200.dp)
                 .clip(RoundedCornerShape(8.dp)),
             contentScale = ContentScale.Fit
         )
-//        Spacer(modifier = Modifier.height(2.dp))
-//        Text(
-//            text = widget.name,
-//            color = Color.White,
-//            fontSize = 14.sp,
-//            fontWeight = FontWeight.Medium
-//        )
     }
 }
 
