@@ -1,6 +1,7 @@
 package com.thevercet.sever.ui
 
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.SystemBarStyle
@@ -28,11 +29,16 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.thevercet.sever.data.repository.SettingsRepository
+import com.thevercet.sever.reality.ui.RealityArchiveScreen
+import com.thevercet.sever.reality.ui.RealityCheckOverlay
 import com.thevercet.sever.service.UsageTrackingService
 import com.thevercet.sever.util.LockPolicy
+import com.thevercet.sever.util.NotificationHelper
 import com.thevercet.sever.ui.screens.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.thevercet.sever.ui.theme.SeverBackground
 import com.thevercet.sever.ui.theme.SeverTheme
+import com.thevercet.sever.ui.theme.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -46,15 +52,45 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var judgeEventHandler: com.thevercet.sever.judge.engine.JudgeEventHandler
 
+    @Inject
+    lateinit var realityCheckEventHandler: com.thevercet.sever.reality.engine.RealityCheckEventHandler
+
+    private val pendingDeepLinkEntryId = mutableStateOf<Long?>(null)
+    private val pendingLaunchRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        extractRealityCheckIntent(intent)
         installSplashScreen()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            SeverTheme {
+            val themeMode by settingsRepository.themeMode.collectAsState()
+            val accentPreset by settingsRepository.accentPreset.collectAsState()
+            val fontScalePreset by settingsRepository.fontScalePreset.collectAsState()
+            val isDark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(isDark) {
+                val style = if (isDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+
+            SeverTheme(
+                themeMode = themeMode,
+                accentPreset = accentPreset,
+                fontScalePreset = fontScalePreset,
+                darkTheme = isDark
+            ) {
                 var isLocked by remember { mutableStateOf(shouldLockNow()) }
                 val savedPasscodeHash by settingsRepository.passcodeHash.collectAsState()
                 val resetStartTime by settingsRepository.passcodeResetStart.collectAsState()
@@ -111,8 +147,13 @@ class MainActivity : FragmentActivity() {
                                 isAccessibilityEnabled = nowEnabled
                                 if (wasEnabled && !nowEnabled) {
                                     coroutineScope.launch {
+                                        val revokedAt = System.currentTimeMillis()
                                         runCatching {
-                                            judgeEventHandler.onAccessibilityPermissionRevoked(System.currentTimeMillis())
+                                            judgeEventHandler.onAccessibilityPermissionRevoked(revokedAt)
+                                        }
+                                        runCatching {
+                                            realityCheckEventHandler.notifyJudgeVerdictDelivered(revokedAt)
+                                            realityCheckEventHandler.onAccessibilityPermissionRevoked(revokedAt)
                                         }
                                     }
                                 }
@@ -134,13 +175,20 @@ class MainActivity : FragmentActivity() {
                         }
                     }
 
-                    val routeOrder = listOf("widgets", "directives", "monitor", "blocklist", "settings")
-                    
+                    // Order MUST match SeverBottomNavBar left-to-right: Orders, Widgets, Monitor, Blocklist, Settings
+                    val routeOrder = listOf("directives", "widgets", "monitor", "blocklist", "settings")
+
                     fun getRouteIndex(route: String?): Int {
                         val baseRoute = route?.substringBefore("/") ?: return 2
-                        if (baseRoute == "monitored_apps") return 4
-                        if (baseRoute == "severances") return 4
-                        if (baseRoute == "briefing_room") return 1 // Directives tab index
+                        if (baseRoute == "monitored_apps" ||
+                            baseRoute == "severances" ||
+                            baseRoute == "reality_archive"
+                        ) return 4
+                        if (baseRoute == "widget_detail") return 1 // Widgets tab index
+                        if (baseRoute == "briefing_room" ||
+                            baseRoute == "daily_report" ||
+                            baseRoute == "new_order"
+                        ) return 0 // Orders / Directives tab index
                         val index = routeOrder.indexOf(baseRoute)
                         return if (index != -1) index else 2
                     }
@@ -186,7 +234,8 @@ class MainActivity : FragmentActivity() {
                             composable("settings") {
                                 SettingsScreen(
                                     onNavigateToMonitoredApps = { navController.navigate("monitored_apps") },
-                                    onNavigateToSeverances = { navController.navigate("severances") }
+                                    onNavigateToSeverances = { navController.navigate("severances") },
+                                    onNavigateToRealityArchive = { navController.navigate("reality_archive") }
                                 )
                             }
                             composable("monitored_apps") {
@@ -195,8 +244,28 @@ class MainActivity : FragmentActivity() {
                             composable("severances") {
                                 SeverancesScreen(onNavigateBack = { navController.popBackStack() })
                             }
+                            composable("reality_archive") {
+                                RealityArchiveScreen(
+                                    onNavigateBack = { navController.popBackStack() },
+                                    onNavigateToDirective = { id -> navController.navigate("briefing_room/$id") }
+                                )
+                            }
                             composable("widgets") {
-                                WidgetScreen()
+                                WidgetScreen(
+                                    onNavigateToWidgetDetail = { widgetId ->
+                                        navController.navigate("widget_detail/$widgetId")
+                                    }
+                                )
+                            }
+                            composable(
+                                "widget_detail/{widgetId}",
+                                arguments = listOf(navArgument("widgetId") { type = NavType.StringType })
+                            ) { backStackEntry ->
+                                val widgetId = backStackEntry.arguments?.getString("widgetId") ?: ""
+                                WidgetDetailScreen(
+                                    widgetId = widgetId,
+                                    onNavigateBack = { navController.popBackStack() }
+                                )
                             }
                             composable("blocklist") {
                                 BlocklistScreen()
@@ -234,10 +303,13 @@ class MainActivity : FragmentActivity() {
                         }
 
                         // Floating Navigation Island - persistent and stays on top
-                        if (currentDestination?.route != "onboarding" && 
-                            currentDestination?.route != "new_order" &&
-                            currentDestination?.route?.startsWith("briefing_room") != true &&
-                            currentDestination?.route?.startsWith("daily_report") != true) {
+                        val currentBaseRoute = currentDestination?.route?.substringBefore("/")
+                        if (currentBaseRoute != "onboarding" &&
+                            currentBaseRoute != "new_order" &&
+                            currentBaseRoute != "reality_archive" &&
+                            currentBaseRoute != "widget_detail" &&
+                            currentBaseRoute != "briefing_room" &&
+                            currentBaseRoute != "daily_report") {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
@@ -254,9 +326,73 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                         }
+
+                        // In-app Reality Check overlay (never drawn over other apps or onboarding/forms)
+                        val pendingOverlay by realityCheckEventHandler.pendingOverlay.collectAsState()
+                        val deepLinkEntryId by pendingDeepLinkEntryId
+                        LaunchedEffect(deepLinkEntryId) {
+                            val targetId = deepLinkEntryId ?: return@LaunchedEffect
+                            realityCheckEventHandler.openFromDeepLink(targetId)
+                            pendingDeepLinkEntryId.value = null
+                        }
+
+                        val launchRoute by pendingLaunchRoute
+                        LaunchedEffect(launchRoute) {
+                            val target = launchRoute ?: return@LaunchedEffect
+                            when (target) {
+                                "directives", "widgets", "monitor", "blocklist", "settings" ->
+                                    navigateTab(navController, target)
+                                else -> navController.navigate(target) {
+                                    launchSingleTop = true
+                                }
+                            }
+                            pendingLaunchRoute.value = null
+                        }
+
+                        val routeBase = currentDestination?.route?.substringBefore("/")
+                        val allowRealityOverlay = routeBase != "onboarding" &&
+                            routeBase != "new_order" &&
+                            routeBase != "daily_report" &&
+                            routeBase != "reality_archive" &&
+                            routeBase != "widget_detail"
+
+                        RealityCheckOverlay(
+                            entry = if (allowRealityOverlay) pendingOverlay else null,
+                            onAcknowledge = { entryId ->
+                                NotificationHelper.cancelRealityCheckEntry(this@MainActivity, entryId)
+                                coroutineScope.launch {
+                                    runCatching { realityCheckEventHandler.acknowledge(entryId) }
+                                }
+                            },
+                            onDismiss = {
+                                // Visual dismiss only — does NOT record acknowledgement in archive.
+                                realityCheckEventHandler.clearOverlay()
+                            },
+                            onOpenDirective = { directiveId ->
+                                realityCheckEventHandler.clearOverlay()
+                                navController.navigate("briefing_room/$directiveId")
+                            }
+                        )
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractRealityCheckIntent(intent)
+    }
+
+    private fun extractRealityCheckIntent(intent: Intent?) {
+        val entryId = intent?.getLongExtra(NotificationHelper.EXTRA_REALITY_CHECK_ENTRY_ID, -1L) ?: -1L
+        if (entryId > 0L) {
+            pendingDeepLinkEntryId.value = entryId
+        }
+        val launchRoute = intent?.getStringExtra(com.thevercet.sever.widget.DirectiveStatusWidget.EXTRA_LAUNCH_ROUTE)
+        if (!launchRoute.isNullOrBlank()) {
+            pendingLaunchRoute.value = launchRoute
         }
     }
 

@@ -49,6 +49,12 @@ class UsageTrackingService : AccessibilityService() {
     @Inject
     lateinit var judgeEventHandler: com.thevercet.sever.judge.engine.JudgeEventHandler
 
+    @Inject
+    lateinit var realityCheckUsageMonitor: com.thevercet.sever.reality.monitor.RealityCheckUsageMonitor
+
+    @Inject
+    lateinit var realityCheckEventHandler: com.thevercet.sever.reality.engine.RealityCheckEventHandler
+
     private val job = SupervisorJob()
     private val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + job)
 
@@ -163,6 +169,13 @@ class UsageTrackingService : AccessibilityService() {
             if (app != null) {
                 if (isAppBlockedNow(app)) {
                     stopTrackingCurrentApp()
+                    runCatching {
+                        val cycleDay = com.thevercet.sever.util.DateUtils.localDayIndex(
+                            resetHour = settingsRepository.resetHour.value,
+                            resetMinute = settingsRepository.resetMinute.value
+                        )
+                        realityCheckUsageMonitor.onBlockedAccessAttempt(app, cycleDay)
+                    }
                     showOverlay(packageName)
                 } else if (packageName != currentlyTrackedApp) {
                     stopTrackingCurrentApp()
@@ -207,14 +220,22 @@ class UsageTrackingService : AccessibilityService() {
                         NotificationHelper.showSeveredNotification(applicationContext, app.appName)
                     }
                     runCatching {
+                        val cycleDay = com.thevercet.sever.util.DateUtils.localDayIndex(
+                            resetHour = settingsRepository.resetHour.value,
+                            resetMinute = settingsRepository.resetMinute.value
+                        )
                         judgeEventHandler.onAppSevered(
                             packageName = app.packageName,
                             appName = app.appName,
-                            cycleDate = com.thevercet.sever.util.DateUtils.localDayIndex(
-                                resetHour = settingsRepository.resetHour.value,
-                                resetMinute = settingsRepository.resetMinute.value
-                            )
+                            cycleDate = cycleDay
                         )
+                        realityCheckEventHandler.notifyJudgeVerdictDelivered()
+                        realityCheckEventHandler.onAppSevered(
+                            packageName = app.packageName,
+                            appName = app.appName,
+                            cycleDay = cycleDay
+                        )
+                        realityCheckUsageMonitor.onAppExhausted(app.copy(usageToday = newUsage), cycleDay)
                     }
                     showOverlay(packageName)
                     break

@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".SeverApplication"
@@ -129,6 +130,44 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/year_remaining_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.DirectiveStatusWidgetReceiver"
+            android:label="Directives &amp; The Judge"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/directive_status_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.RealityCheckWidgetReceiver"
+            android:label="Reality Check"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/reality_check_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".reality.scheduler.RealityCheckSystemReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".reality.notification.RealityCheckActionReceiver"
+            android:exported="false" />
 
         <!-- Remove the default WorkManager initializer -->
         <provider

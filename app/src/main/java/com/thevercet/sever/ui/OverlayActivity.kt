@@ -11,13 +11,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.ui.screens.SeveredScreen
 import com.thevercet.sever.ui.theme.SeverTheme
 import com.thevercet.sever.ui.viewmodel.OverlayViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class OverlayActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
 
     private val viewModel: OverlayViewModel by viewModels()
     private var overlayPackage by mutableStateOf<String?>(null)
@@ -43,7 +48,15 @@ class OverlayActivity : ComponentActivity() {
                 }
             }
 
-            SeverTheme {
+            val themeMode by settingsRepository.themeMode.collectAsState()
+            val accentPreset by settingsRepository.accentPreset.collectAsState()
+            val fontScalePreset by settingsRepository.fontScalePreset.collectAsState()
+
+            SeverTheme(
+                themeMode = themeMode,
+                accentPreset = accentPreset,
+                fontScalePreset = fontScalePreset
+            ) {
                 SeveredScreen(
                     remainingTime = formatRemainingTime(remainingTime),
                     overrideUsed = overrideUsed,

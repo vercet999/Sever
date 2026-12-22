@@ -22,6 +22,7 @@ class OverlayViewModel @Inject constructor(
     private val repository: MonitoredAppRepository,
     private val settingsRepository: SettingsRepository,
     private val judgeEventHandler: JudgeEventHandler,
+    private val realityCheckEventHandler: com.thevercet.sever.reality.engine.RealityCheckEventHandler,
     private val application: Application
 ) : ViewModel() {
 
@@ -64,6 +65,10 @@ class OverlayViewModel @Inject constructor(
             if (settingsRepository.isOverrideBlocked() || settingsRepository.isLockdownActive()) {
                 _overrideBlocked.value = true
                 runCatching { judgeEventHandler.onEmergencyOverrideExhausted(packageName, appName, cycleDate) }
+                runCatching {
+                    realityCheckEventHandler.notifyJudgeVerdictDelivered()
+                    realityCheckEventHandler.onEmergencyOverrideExhausted(packageName, appName, cycleDate)
+                }
                 return@launch
             }
             val granted = repository.grantOverrideTime(packageName)
@@ -71,10 +76,18 @@ class OverlayViewModel @Inject constructor(
                 _overrideUsed.value = true
                 WidgetUpdateScheduler.refreshNow(application)
                 runCatching { judgeEventHandler.onEmergencyOverrideUsed(packageName, appName, cycleDate) }
+                runCatching {
+                    realityCheckEventHandler.notifyJudgeVerdictDelivered()
+                    realityCheckEventHandler.onEmergencyOverrideUsed(packageName, appName, cycleDate)
+                }
                 onGranted()
             } else {
                 _overrideUsed.value = repository.getApp(packageName)?.overrideUsed ?: true
                 runCatching { judgeEventHandler.onEmergencyOverrideExhausted(packageName, appName, cycleDate) }
+                runCatching {
+                    realityCheckEventHandler.notifyJudgeVerdictDelivered()
+                    realityCheckEventHandler.onEmergencyOverrideExhausted(packageName, appName, cycleDate)
+                }
             }
         }
     }

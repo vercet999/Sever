@@ -3,6 +3,9 @@ package com.thevercet.sever.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import com.thevercet.sever.domain.model.JudgementMode
+import com.thevercet.sever.ui.theme.AccentPreset
+import com.thevercet.sever.ui.theme.FontScalePreset
+import com.thevercet.sever.ui.theme.ThemeMode
 import com.thevercet.sever.util.PasscodeHasher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +67,15 @@ class SettingsRepository(
     private val _lastJudgeCycle = MutableStateFlow(prefs.getLong(KEY_LAST_JUDGE_CYCLE, 0L))
     val lastJudgeCycle = _lastJudgeCycle.asStateFlow()
 
+    private val _themeMode = MutableStateFlow(ThemeMode.fromName(prefs.getString(KEY_THEME_MODE, null)))
+    val themeMode = _themeMode.asStateFlow()
+
+    private val _accentPreset = MutableStateFlow(AccentPreset.fromName(prefs.getString(KEY_ACCENT_PRESET, null)))
+    val accentPreset = _accentPreset.asStateFlow()
+
+    private val _fontScalePreset = MutableStateFlow(FontScalePreset.fromName(prefs.getString(KEY_FONT_SCALE_PRESET, null)))
+    val fontScalePreset = _fontScalePreset.asStateFlow()
+
     private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
         when (key) {
             KEY_RESET_HOUR -> _resetHour.value = sharedPreferences.getInt(key, 0)
@@ -89,6 +101,9 @@ class SettingsRepository(
                 sharedPreferences.getInt(key, 0)
             KEY_LAST_JUDGE_EVENT -> _lastJudgeEvent.value = readLastJudgeEvent()
             KEY_LAST_JUDGE_CYCLE -> _lastJudgeCycle.value = sharedPreferences.getLong(key, 0L)
+            KEY_THEME_MODE -> _themeMode.value = ThemeMode.fromName(sharedPreferences.getString(key, null))
+            KEY_ACCENT_PRESET -> _accentPreset.value = AccentPreset.fromName(sharedPreferences.getString(key, null))
+            KEY_FONT_SCALE_PRESET -> _fontScalePreset.value = FontScalePreset.fromName(sharedPreferences.getString(key, null))
         }
     }
 
@@ -232,6 +247,18 @@ class SettingsRepository(
             .apply()
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        prefs.edit().putString(KEY_ACCENT_PRESET, preset.name).apply()
+    }
+
+    fun setFontScalePreset(preset: FontScalePreset) {
+        prefs.edit().putString(KEY_FONT_SCALE_PRESET, preset.name).apply()
+    }
+
     fun clearPasscodeResetCountdown() {
         prefs.edit().remove(KEY_PASSCODE_RESET_START).apply()
     }
@@ -259,6 +286,9 @@ class SettingsRepository(
         private const val KEY_PENDING_SCREEN_TIME_PENALTY_MINUTES = "pending_screen_time_penalty_minutes"
         private const val KEY_LAST_JUDGE_EVENT = "last_judge_event"
         private const val KEY_LAST_JUDGE_CYCLE = "last_judge_cycle"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_ACCENT_PRESET = "accent_preset"
+        private const val KEY_FONT_SCALE_PRESET = "font_scale_preset"
         const val DEFAULT_DAILY_CAP_MINUTES = 15
         const val DEFAULT_DISCIPLINE_SCORE = 50
         const val PASSCODE_RESET_DURATION_MS = 12 * 60 * 60 * 1000L // 12 hours

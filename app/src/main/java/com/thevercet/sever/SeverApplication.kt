@@ -8,11 +8,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.worker.DailyUpdateWorker
+import com.thevercet.sever.reality.scheduler.RealityCheckScheduler
 import com.thevercet.sever.util.DirectiveScheduler
 import com.thevercet.sever.util.NotificationHelper
 import com.thevercet.sever.util.ResetScheduler
 import com.thevercet.sever.util.SeveranceScheduler
-import com.thevercet.sever.workers.RealityCheckWorker
 import com.thevercet.sever.widget.WidgetUpdateScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +44,15 @@ class SeverApplication : Application(), Configuration.Provider {
     lateinit var judgeEventHandler: com.thevercet.sever.judge.engine.JudgeEventHandler
 
     @Inject
+    lateinit var realityCheckScheduler: RealityCheckScheduler
+
+    @Inject
+    lateinit var realityCheckEventHandler: com.thevercet.sever.reality.engine.RealityCheckEventHandler
+
+    @Inject
+    lateinit var realityCheckNotifier: com.thevercet.sever.reality.notification.AndroidRealityCheckNotifier
+
+    @Inject
     lateinit var workManager: WorkManager
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -56,6 +65,7 @@ class SeverApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.createNotificationChannel(this)
+        realityCheckEventHandler.displayController.attachNotifier(realityCheckNotifier)
         resetScheduler.observeAndSchedule(applicationScope)
         observeYearCountdown()
         observeRealityChecks()
@@ -101,21 +111,7 @@ class SeverApplication : Application(), Configuration.Provider {
     }
 
     private fun observeRealityChecks() {
-        applicationScope.launch {
-            settingsRepository.realityChecks.collect { enabled ->
-                if (enabled) {
-                    val request = PeriodicWorkRequestBuilder<RealityCheckWorker>(2, TimeUnit.HOURS)
-                        .build()
-                    workManager.enqueueUniquePeriodicWork(
-                        REALITY_CHECK_WORK,
-                        ExistingPeriodicWorkPolicy.KEEP,
-                        request
-                    )
-                } else {
-                    workManager.cancelUniqueWork(REALITY_CHECK_WORK)
-                }
-            }
-        }
+        realityCheckScheduler.observeAndSchedule(applicationScope)
     }
 
     private fun observeWidgetSettings() {
@@ -129,6 +125,5 @@ class SeverApplication : Application(), Configuration.Provider {
 
     companion object {
         private const val DAILY_YEAR_COUNTDOWN_WORK = "dailyYearCountdownUpdate"
-        private const val REALITY_CHECK_WORK = "realityCheckWork"
     }
 }

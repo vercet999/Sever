@@ -27,12 +27,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,7 +103,7 @@ fun BlocklistScreen(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingDomain by remember { mutableStateOf<String?>(null) }
-    var pendingDays by remember { mutableIntStateOf(90) }
+    var pendingDays by remember { mutableIntStateOf(15) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -181,13 +187,24 @@ fun BlocklistContent(
     onActivateVpn: () -> Unit = {}
 ) {
     var domainInput by remember { mutableStateOf("") }
-    var selectedDuration by remember { mutableStateOf("90D") }
+    var selectedDuration by remember { mutableStateOf("15D") }
+    var customEndDateMillis by remember { mutableStateOf<Long?>(null) }
+    var showCustomDatePicker by remember { mutableStateOf(false) }
     var showConfirmationDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var pendingNormalizedDomain by remember { mutableStateOf<String?>(null) }
 
-    val durations = listOf("1D", "7D", "15D", "30D", "60D", "90D")
+    val durations = listOf("1D", "7D", "15D", "30D", "Custom")
+    val customDays = remember(customEndDateMillis, now) {
+        val target = customEndDateMillis ?: return@remember null
+        val diffMs = (target - now).coerceAtLeast(1L)
+        ((diffMs + 86_399_999L) / 86_400_000L).toInt().coerceAtLeast(1)
+    }
+    val customDateLabel = remember(customEndDateMillis) {
+        val target = customEndDateMillis ?: return@remember null
+        java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date(target))
+    }
     val activeSeverances = remember(severances, now) {
         severances.filter { it.expiresAt > now }
     }
@@ -224,12 +241,95 @@ fun BlocklistContent(
         )
     }
 
+    if (showCustomDatePicker) {
+        val startOfTomorrowUtc = remember(now) {
+            val utcCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                timeInMillis = now
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+                add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }
+            utcCal.timeInMillis
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = customEndDateMillis ?: (startOfTomorrowUtc + 14L * 86_400_000L),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    utcTimeMillis >= startOfTomorrowUtc
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showCustomDatePicker = false },
+            colors = DatePickerDefaults.colors(containerColor = SeverSurface),
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val pickedUtc = datePickerState.selectedDateMillis
+                        if (pickedUtc != null && pickedUtc >= startOfTomorrowUtc) {
+                            // Anchor expiry to end-of-day in local time for the chosen calendar date.
+                            val utcPicked = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                                timeInMillis = pickedUtc
+                            }
+                            val localEnd = java.util.Calendar.getInstance().apply {
+                                set(
+                                    utcPicked.get(java.util.Calendar.YEAR),
+                                    utcPicked.get(java.util.Calendar.MONTH),
+                                    utcPicked.get(java.util.Calendar.DAY_OF_MONTH),
+                                    23, 59, 59
+                                )
+                                set(java.util.Calendar.MILLISECOND, 999)
+                            }.timeInMillis
+                            customEndDateMillis = localEnd
+                            selectedDuration = "Custom"
+                        }
+                        showCustomDatePicker = false
+                    }
+                ) {
+                    Text("Set date", color = SeverAccent, style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDatePicker = false }) {
+                    Text("Cancel", color = SeverTextSecondary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        ) {
+            DatePicker(
+                state = datePickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = SeverSurface,
+                    titleContentColor = SeverTextSecondary,
+                    headlineContentColor = SeverTextPrimary,
+                    weekdayContentColor = SeverTextTertiary,
+                    subheadContentColor = SeverTextSecondary,
+                    dayContentColor = SeverTextPrimary,
+                    disabledDayContentColor = SeverTextTertiary.copy(alpha = 0.4f),
+                    selectedDayContainerColor = SeverAccent,
+                    selectedDayContentColor = SeverDark,
+                    todayContentColor = SeverAccent,
+                    todayDateBorderColor = SeverAccent
+                )
+            )
+        }
+    }
+
     if (showConfirmationDialog) {
         val domain = pendingNormalizedDomain.orEmpty()
-        val days = selectedDuration.removeSuffix("D").toIntOrNull() ?: 1
+        val days = if (selectedDuration == "Custom") {
+            customDays ?: 15
+        } else {
+            selectedDuration.removeSuffix("D").toIntOrNull() ?: 15
+        }
+        val durationLabel = if (selectedDuration == "Custom" && customDateLabel != null) {
+            "$customDateLabel ($days days)"
+        } else {
+            selectedDuration
+        }
         ConfirmationDialog(
             domain = domain,
-            durationLabel = selectedDuration,
+            durationLabel = durationLabel,
             onDismissRequest = { showConfirmationDialog = false },
             onConfirm = {
                 showConfirmationDialog = false
@@ -351,11 +451,17 @@ fun BlocklistContent(
                                 val selected = selectedDuration == duration
                                 Box(
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(if (duration == "Custom") 1.35f else 1f)
                                         .height(38.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(if (selected) SeverAccentMuted else Color.Transparent)
-                                        .clickable { selectedDuration = duration },
+                                        .clickable {
+                                            if (duration == "Custom") {
+                                                showCustomDatePicker = true
+                                            } else {
+                                                selectedDuration = duration
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -364,9 +470,47 @@ fun BlocklistContent(
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                             fontFeatureSettings = "tnum"
                                         ),
-                                        color = if (selected) SeverAccent else SeverTextSecondary
+                                        color = if (selected) SeverAccent else SeverTextSecondary,
+                                        maxLines = 1
                                     )
                                 }
+                            }
+                        }
+
+                        if (selectedDuration == "Custom" && customDateLabel != null && customDays != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SeverAccentMuted)
+                                    .clickable { showCustomDatePicker = true }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CalendarToday,
+                                        contentDescription = null,
+                                        tint = SeverAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Until $customDateLabel · $customDays ${if (customDays == 1) "day" else "days"}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = SeverAccent
+                                    )
+                                }
+                                Text(
+                                    text = "Change",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SeverTextSecondary
+                                )
                             }
                         }
                     }

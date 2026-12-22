@@ -1,9 +1,5 @@
 package com.thevercet.sever.ui.screens
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -27,56 +23,38 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.thevercet.sever.R
+import com.thevercet.sever.ui.components.SeverSectionLabel
 import com.thevercet.sever.ui.theme.SeverBackground
 import com.thevercet.sever.ui.theme.SeverBorder
 import com.thevercet.sever.ui.theme.SeverSurface
 import com.thevercet.sever.ui.theme.SeverTextPrimary
 import com.thevercet.sever.ui.theme.SeverTextSecondary
 import com.thevercet.sever.ui.theme.SeverTheme
+import com.thevercet.sever.widget.WidgetCatalog
+import com.thevercet.sever.widget.WidgetSpec
 
 @Composable
-fun WidgetScreen() {
-    WidgetScreenContent()
+fun WidgetScreen(
+    onNavigateToWidgetDetail: (String) -> Unit = {}
+) {
+    WidgetScreenContent(onWidgetClick = onNavigateToWidgetDetail)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WidgetScreenContent() {
-    val context = LocalContext.current
-    val isInPreview = LocalInspectionMode.current
-
-    val widgets = listOf(
-        Widget("Usage ring (4×2)", R.drawable.sever_widget_4x2_ring, "com.thevercet.sever.widget.SeverStatusWidgetReceiver", isWide = true),
-        Widget("Usage bar (4×2)", R.drawable.sever_widget_4x2_linear, "com.thevercet.sever.widget.SeverLinearWidgetReceiver", isWide = true),
-        Widget("Year ring (2×2)", R.drawable.yearcount_widget_2x2_ring, "com.thevercet.sever.widget.YearStatusWidgetReceiver"),
-        Widget("Year bar (2×2)", R.drawable.yearcount_widget_2x2_linear, "com.thevercet.sever.widget.YearLinearWidgetReceiver"),
-        Widget("Year badge (1×1)", R.drawable.yearcount_widget_1x1, "com.thevercet.sever.widget.YearRemainingWidgetReceiver"),
-    )
-
-    fun requestPinWidget(receiverClass: String) {
-        if (isInPreview) return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            Toast.makeText(context, "Pinning widgets requires Android 8.0+", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val appWidgetManager = AppWidgetManager.getInstance(context)
-        val myProvider = ComponentName(context, receiverClass)
-        if (appWidgetManager.isRequestPinAppWidgetSupported) {
-            appWidgetManager.requestPinAppWidget(myProvider, null, null)
-        } else {
-            Toast.makeText(context, "This launcher does not support pinning widgets", Toast.LENGTH_SHORT).show()
-        }
-    }
+fun WidgetScreenContent(
+    onWidgetClick: (String) -> Unit = {}
+) {
+    val grouped = remember { WidgetCatalog.groupedByCategory() }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -90,7 +68,7 @@ fun WidgetScreenContent() {
                             color = SeverTextPrimary
                         )
                         Text(
-                            text = "Tap any preview to add to your home screen",
+                            text = "Tap any widget to inspect or initialize",
                             style = MaterialTheme.typography.bodySmall,
                             color = SeverTextSecondary
                         )
@@ -110,11 +88,28 @@ fun WidgetScreenContent() {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(
-                items = widgets,
-                span = { widget -> if (widget.isWide) GridItemSpan(2) else GridItemSpan(1) }
-            ) { widget ->
-                WidgetCard(widget = widget, onClick = { requestPinWidget(widget.receiverClass) })
+            grouped.forEachIndexed { groupIndex, (category, widgets) ->
+                item(
+                    key = "category_$category",
+                    span = { GridItemSpan(2) }
+                ) {
+                    SeverSectionLabel(
+                        text = category.uppercase(),
+                        modifier = Modifier.padding(
+                            start = 4.dp,
+                            top = if (groupIndex == 0) 2.dp else 14.dp,
+                            bottom = 2.dp
+                        )
+                    )
+                }
+
+                items(
+                    items = widgets,
+                    key = { it.id },
+                    span = { widget -> if (widget.isWide) GridItemSpan(2) else GridItemSpan(1) }
+                ) { widget ->
+                    WidgetCard(widget = widget, onClick = { onWidgetClick(widget.id) })
+                }
             }
 
             item(span = { GridItemSpan(2) }) {
@@ -124,10 +119,8 @@ fun WidgetScreenContent() {
     }
 }
 
-data class Widget(val name: String, val previewImage: Int, val receiverClass: String, val isWide: Boolean = false)
-
 @Composable
-fun WidgetCard(widget: Widget, onClick: () -> Unit) {
+fun WidgetCard(widget: WidgetSpec, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
@@ -140,7 +133,7 @@ fun WidgetCard(widget: Widget, onClick: () -> Unit) {
         ) {
             Image(
                 painter = painterResource(id = if (widget.previewImage != 0) widget.previewImage else R.drawable.sever_bold),
-                contentDescription = widget.name,
+                contentDescription = widget.shortName,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (widget.isWide) 140.dp else 130.dp)
@@ -149,7 +142,7 @@ fun WidgetCard(widget: Widget, onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = widget.name,
+                text = widget.shortName,
                 style = MaterialTheme.typography.labelMedium,
                 color = SeverTextSecondary
             )

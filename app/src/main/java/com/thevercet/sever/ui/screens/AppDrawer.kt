@@ -104,10 +104,11 @@ fun AppDrawerContent(
     onAppToggled: (AppInfo) -> Unit,
     isLoading: Boolean
 ) {
+    val scrimAlpha = if (com.thevercet.sever.ui.theme.LocalSeverIsDark.current) 0.65f else 0.4f
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f)),
+            .background(Color.Black.copy(alpha = scrimAlpha)),
         contentAlignment = Alignment.Center
     ) {
         Surface(

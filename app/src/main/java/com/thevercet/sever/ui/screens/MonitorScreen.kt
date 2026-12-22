@@ -354,6 +354,7 @@ fun DailyAllocationRing(totalUsage: Long, totalLimit: Long, onAddAppClick: () ->
     )
     val remainingTime = if (totalLimit > totalUsage) totalLimit - totalUsage else 0L
     val ringColor = if (rawProgress >= 0.9f) SeverWarning else SeverAccent
+    val trackColor = SeverSurfaceElevated
 
     fun formatTime(millis: Long): String {
         val totalSeconds = millis / 1000
@@ -374,7 +375,7 @@ fun DailyAllocationRing(totalUsage: Long, totalLimit: Long, onAddAppClick: () ->
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
 
             drawArc(
-                color = SeverSurfaceElevated,
+                color = trackColor,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -575,20 +576,23 @@ fun SeverBottomNavBar(
     fun isSelected(route: String): Boolean {
         val baseRoute = currentRoute?.substringBefore("/") ?: "monitor"
         return when (route) {
-            "settings" -> baseRoute == "settings" || baseRoute == "monitored_apps" || baseRoute == "severances"
+            "directives" -> baseRoute == "directives" || baseRoute == "briefing_room" || baseRoute == "daily_report" || baseRoute == "new_order"
+            "widgets" -> baseRoute == "widgets" || baseRoute == "widget_detail"
+            "settings" -> baseRoute == "settings" || baseRoute == "monitored_apps" || baseRoute == "severances" || baseRoute == "reality_archive"
             else -> baseRoute == route
         }
     }
 
+    val shadowAlpha = if (com.thevercet.sever.ui.theme.LocalSeverIsDark.current) 0.7f else 0.14f
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .shadow(
-                elevation = 24.dp,
+                elevation = if (com.thevercet.sever.ui.theme.LocalSeverIsDark.current) 24.dp else 12.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.7f),
-                spotColor = Color.Black.copy(alpha = 0.7f)
+                ambientColor = Color.Black.copy(alpha = shadowAlpha),
+                spotColor = Color.Black.copy(alpha = shadowAlpha)
             )
             .clip(CircleShape)
             .background(SeverSurface.copy(alpha = 0.96f))

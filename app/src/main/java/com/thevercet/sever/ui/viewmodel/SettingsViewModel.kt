@@ -10,6 +10,12 @@ import androidx.lifecycle.viewModelScope
 import com.thevercet.sever.data.repository.MonitoredAppRepository
 import com.thevercet.sever.data.repository.SettingsRepository
 import com.thevercet.sever.domain.model.JudgementMode
+import com.thevercet.sever.reality.data.RealityCheckInterval
+import com.thevercet.sever.reality.data.RealityCheckSettings
+import com.thevercet.sever.reality.engine.RealityCheckEventHandler
+import com.thevercet.sever.ui.theme.AccentPreset
+import com.thevercet.sever.ui.theme.FontScalePreset
+import com.thevercet.sever.ui.theme.ThemeMode
 import com.thevercet.sever.widget.WidgetUpdateScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,7 +40,17 @@ data class SettingsUiState(
     val realityChecks: Boolean = true,
     val usageWarnings: Boolean = true,
     val yearCountdownEnabled: Boolean = false,
-    val defaultDailyCapMinutes: Int = SettingsRepository.DEFAULT_DAILY_CAP_MINUTES
+    val defaultDailyCapMinutes: Int = SettingsRepository.DEFAULT_DAILY_CAP_MINUTES,
+    val realityCheckSettings: RealityCheckSettings = RealityCheckSettings(),
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val accentPreset: AccentPreset = AccentPreset.TEAL,
+    val fontScalePreset: FontScalePreset = FontScalePreset.DEFAULT
+)
+
+private data class AppearanceSettings(
+    val themeMode: ThemeMode,
+    val accentPreset: AccentPreset,
+    val fontScalePreset: FontScalePreset
 )
 
 private data class CoreSettings(
@@ -57,6 +73,7 @@ private data class SignalSettings(
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val monitoredAppRepository: MonitoredAppRepository,
+    private val realityCheckEventHandler: RealityCheckEventHandler,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -86,7 +103,20 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    val uiState: StateFlow<SettingsUiState> = combine(coreSettings, signalSettings) { core, signals ->
+    private val appearanceSettings = combine(
+        settingsRepository.themeMode,
+        settingsRepository.accentPreset,
+        settingsRepository.fontScalePreset
+    ) { themeMode, accentPreset, fontScalePreset ->
+        AppearanceSettings(themeMode, accentPreset, fontScalePreset)
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        coreSettings,
+        signalSettings,
+        realityCheckEventHandler.observeSettings(),
+        appearanceSettings
+    ) { core, signals, rcSettings, appearance ->
         SettingsUiState(
             resetHour = core.resetHour,
             resetMinute = core.resetMinute,
@@ -97,7 +127,11 @@ class SettingsViewModel @Inject constructor(
             realityChecks = signals.realityChecks,
             usageWarnings = signals.usageWarnings,
             yearCountdownEnabled = signals.yearCountdownEnabled,
-            defaultDailyCapMinutes = signals.defaultDailyCapMinutes
+            defaultDailyCapMinutes = signals.defaultDailyCapMinutes,
+            realityCheckSettings = rcSettings.copy(enabled = signals.realityChecks),
+            themeMode = appearance.themeMode,
+            accentPreset = appearance.accentPreset,
+            fontScalePreset = appearance.fontScalePreset
         )
     }.stateIn(
         scope = viewModelScope,
@@ -125,6 +159,19 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setJudgementMode(mode)
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        settingsRepository.setThemeMode(mode)
+    }
+
+    fun setAccentPreset(preset: AccentPreset) {
+        settingsRepository.setAccentPreset(preset)
+    }
+
+    fun setFontScalePreset(preset: FontScalePreset) {
+        settingsRepository.setFontScalePreset(preset)
+        WidgetUpdateScheduler.refreshNow(context)
+    }
+
     fun setShowFailureOnWidgets(enabled: Boolean) {
         settingsRepository.setShowFailureOnWidgets(enabled)
     }
@@ -135,6 +182,77 @@ class SettingsViewModel @Inject constructor(
 
     fun setRealityChecks(enabled: Boolean) {
         settingsRepository.setRealityChecks(enabled)
+        updateRealityCheckSettings { it.copy(enabled = enabled) }
+    }
+
+    fun setRealityCheckInterval(interval: RealityCheckInterval) {
+        updateRealityCheckSettings { it.copy(interval = interval) }
+    }
+
+    fun setRealityCheckCustomIntervalMinutes(minutes: Int) {
+        updateRealityCheckSettings {
+            it.copy(
+                interval = RealityCheckInterval.CUSTOM,
+                customIntervalMinutes = minutes.coerceIn(15, 24 * 60)
+            )
+        }
+    }
+
+    fun setRealityCheckTrigger(
+        timeBased: Boolean? = null,
+        usageBased: Boolean? = null,
+        directiveBased: Boolean? = null,
+        systemBased: Boolean? = null
+    ) {
+        updateRealityCheckSettings { current ->
+            current.copy(
+                timeBasedEnabled = timeBased ?: current.timeBasedEnabled,
+                usageBasedEnabled = usageBased ?: current.usageBasedEnabled,
+                directiveBasedEnabled = directiveBased ?: current.directiveBasedEnabled,
+                systemBasedEnabled = systemBased ?: current.systemBasedEnabled
+            )
+        }
+    }
+
+    fun setRealityCheckDelivery(
+        notifications: Boolean? = null,
+        inApp: Boolean? = null
+    ) {
+        updateRealityCheckSettings { current ->
+            current.copy(
+                notificationsEnabled = notifications ?: current.notificationsEnabled,
+                inAppEnabled = inApp ?: current.inAppEnabled
+            )
+        }
+    }
+
+    fun setRealityCheckQuietPeriod(
+        enabled: Boolean? = null,
+        startMinutes: Int? = null,
+        endMinutes: Int? = null
+    ) {
+        updateRealityCheckSettings { current ->
+            current.copy(
+                quietPeriodEnabled = enabled ?: current.quietPeriodEnabled,
+                quietPeriodStartMinutes = startMinutes?.coerceIn(0, 1439) ?: current.quietPeriodStartMinutes,
+                quietPeriodEndMinutes = endMinutes?.coerceIn(0, 1439) ?: current.quietPeriodEndMinutes
+            )
+        }
+    }
+
+    fun setRealityCheckUsageThreshold(minutes: Int) {
+        updateRealityCheckSettings { it.copy(aggregateUsageThresholdMinutes = minutes.coerceIn(15, 360)) }
+    }
+
+    private fun updateRealityCheckSettings(transform: (RealityCheckSettings) -> RealityCheckSettings) {
+        viewModelScope.launch {
+            runCatching {
+                val current = realityCheckEventHandler.getSettings()
+                realityCheckEventHandler.updateSettings(
+                    transform(current).copy(updatedAt = System.currentTimeMillis())
+                )
+            }
+        }
     }
 
     fun setUsageWarnings(enabled: Boolean) {

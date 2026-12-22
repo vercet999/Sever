@@ -4,6 +4,8 @@
     <string name="sever_linear_widget_description">Displays status with linear usage indicator.</string>
     <string name="year_status_widget_description">Displays year progress with circular indicator.</string>
     <string name="year_linear_widget_description">Displays year progress with linear indicator.</string>
+    <string name="directive_status_widget_description">Displays The Judge verdict, discipline score, active directives, and top streak.</string>
+    <string name="reality_check_widget_description">Displays the latest Reality Check directly on your home screen.</string>
     <string name="accessibility_service_description">Sever needs accessibility permissions to monitor app usage and block apps when limits are exceeded.</string>
     <string name="security_protocol_title">Security Protocol</string>
     <string name="proceed_button">Proceed</string>
